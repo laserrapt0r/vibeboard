@@ -43,6 +43,7 @@ const MAX_PACKET = 20 * 1024 * 1024, MAX_LOOSE = 6 * 1024 * 1024, MAX_OPS = 5000
 const MAX_COMMENTS = 50; // Mehr Kommentare je Paket nimmt der Server nicht an
 const LARGEST = 10000; // Zellen einer Tabelle, wenn ihre Größe nicht bekannt ist
 const WORK = Symbol('work'); // Aufwand einer Tabellenänderung, siehe work in table-ops.js
+const VOID = Symbol('void'); // eigene Änderung einer Tabelle, aus der nichts mehr wird
 
 // Zwei Schlangen: queue fasst Änderungen je Element zusammen, extra (Zellen, Tippen, Felder, Ebenen …) behält jede einzeln. Aus beiden wird ein Paket, queue
 // zuerst. Hängt eine Änderung am Element von etwas in extra ab, muss sie dahinter bleiben: Diese hier betreffen nur ihr Element, alles andere womöglich jedes.
@@ -130,6 +131,9 @@ export class Sync {
     this.transport = null;
     this.streamSeq = 0;
     this.structSeen = new Map();
+    this.skipped = new Map(); // Tabelle -> Umbauten anderer, die für den eigenen ganzen Stand noch nicht zählen, siehe replay
+    this.unsure = new Map(); // siehe setAside
+    this.ownStructs = new Map(); // Tabelle -> eigene Umbauten { op, s, seq }, solange noch ältere Umbauten anderer eintreffen können
     this.texts = new TextSessions((o) => this.op(o), () => this.streamSeq, () => this.connected);
     this.pollLoop = 0;
     // Speicherstand des Servers (siehe lib/boards.js): eigene Änderungen gelten als gespeichert,
@@ -307,7 +311,15 @@ export class Sync {
       this.stale++;
       return this.renew();
     }
-    if (['hello', 'ops', 'tsync'].includes(msg.type) && msg.seq > this.streamSeq) this.streamSeq = msg.seq;
+    if (msg.type === 'hello') this.lastSeq = this.streamSeq; // so weit war dieser Browser, siehe catchUp
+    if (['hello', 'ops', 'tsync', 'took'].includes(msg.type) && msg.seq > this.streamSeq) this.streamSeq = msg.seq;
+    if (msg.type === 'took') return this.took(msg);
+    // Umbauten aus dem eigenen Paket sind hier schon überall berücksichtigt
+    if (msg.type === 'ops' && msg.seq === this.ownSeq) msg = { ...msg, ops: msg.ops.map(({ structs, ...op }) => op) };
+    // Gelöschte Tabelle: Kommt sie zurück, dann vielleicht in einem anderen Stand, und offene Zelländerungen träfen die falsche Zeile
+    if (msg.type === 'ops') {
+      for (const { op, id } of msg.ops) if (op === 'delete' && this.openOps(id).some((o) => o.sb !== undefined)) this.structBeside({ id, whole: true }, msg.seq);
+    }
     if (msg.type === 'tsync') {
       const target = this.texts.onSync(msg);
       if (target) this.emit('textchange', { target, text: msg.gone ? undefined : msg.text, runs: msg.runs });
@@ -530,13 +542,16 @@ export class Sync {
     if (enqueue(this.queue, el, prev)) this.schedule();
     const op = turned && this.queue.get(el.id);
     if (op && was !== undefined) op.turned ??= was;
+    // Tabelle als ganzer Stand: Haben andere sie seitdem umgebaut, nimmt der Server ihn nicht an
+    const whole = el.type === 'table' && prev && this.queue.get(el.id);
+    if (whole && whole.op === 'patch' && ['cells', 'rows', 'cols'].some((k) => k in whole.set)) whole.sb ??= this.tableSeq(el.id);
   }
 
   // Wartet schon eine eigene Textänderung, kennt der Server sie noch nicht: Dann zählt der Stand ohne die Warteschlange, sonst hielte er sie für bekannt
   sentBefore(id, was) {
     const op = this.queue.get(id);
     if (!op || (op.op === 'patch' && !['text', 'title', 'description'].some((k) => k in op.set || op.unset.includes(k)))) return was;
-    const known = this.merge.view(id, [...this.sending, ...this.older].flatMap((part) => this.indexOf(part).get(id) || []))?.el;
+    const known = this.merge.view(id, [...this.open, ...this.older].flatMap((part) => this.indexOf(part).get(id) || []))?.el;
     return known && !known.hidden ? globalThis.TextOps.wholeText(known) : undefined;
   }
 
@@ -559,13 +574,46 @@ export class Sync {
     return ![...this.sending.flat(), ...this.unsent()].some((o) => (o.op === 'ttext' && textKey(o) === textKey(target)) || (o.op === 'cardText' && o.id === target.id));
   }
 
+  // Pakete unterwegs, deren Inhalt in dem, was vom Server kam, noch nicht steckt (siehe took)
+  get open() {
+    return this.sending.filter((part) => !this.sent.get(part)?.took);
+  }
+
+  /**
+   * Dieses eigene Paket steckt ab hier in allem, was der Live-Stream bringt, auch wenn die Antwort darauf noch aussteht. Bliebe es offen, käme ein eigener
+   * Umbau in einem ganzen Stand der Tabelle doppelt vor.
+   */
+  took({ packet, seq }) {
+    this.ownSeq = seq;
+    const part = packet && this.sending.find((p) => this.sent.get(p)?.packet === packet), m = part && this.sent.get(part);
+    if (!part || m.took) return;
+    m.took = true;
+    this.decided(part, seq, () => true);
+    this.noteStructs(part, seq);
+    this.noteTables(part, seq);
+    this.merge.acked(part.filter((o) => !o[VOID]), seq);
+    this.replay(part, seq);
+  }
+
+  noteStructs(part, seq) {
+    for (const o of part) {
+      const e = o.op === 'tstruct' && (this.ownStructs.get(o.id) || []).find((x) => x.op === o);
+      if (e) e.seq = seq;
+    }
+  }
+
+  // Gelöscht oder als Ganzes angelegt: Umbauten von davor bringt der Live-Stream vielleicht noch, sie gelten aber für den alten Stand
+  noteTables(part, seq) {
+    for (const o of part) if (o.op === 'upsert' ? o.el.type === 'table' : o.op === 'delete' && this.structSeen.has(o.id)) this.structSeen.set(idOf(o), seq);
+  }
+
   // Offene eigene Operationen an einem Element, älteste zuerst
   openOps(id) {
     const out = [];
-    for (const part of [...this.sending, ...this.older]) out.push(...(this.indexOf(part).get(id) || []));
+    for (const part of [...this.open, ...this.older]) out.push(...(this.indexOf(part).get(id) || []));
     if (this.queue.has(id)) out.push(this.queue.get(id));
     for (const o of this.extra) if (tracked(o) && idOf(o) === id) out.push(o);
-    return out;
+    return out.filter((o) => !o[VOID]);
   }
 
   // Kennung -> Operationen eines Pakets: Gefragt wird je Element, und ein Paket kann tausende enthalten. Ändert sich ein wartendes Paket
@@ -587,8 +635,12 @@ export class Sync {
 
   // Aktueller Stand eines geführten Elements als Operation, sonst null (siehe merge.js)
   resolved(id) {
-    const v = this.merge.view(id, this.openOps(id));
+    let v = this.merge.view(id, this.openOps(id));
     if (!v) return null;
+    if (v.stuck) {
+      this.setAside(id, v.stuck);
+      v = this.merge.view(id, this.openOps(id));
+    }
     return v.el ? { op: 'upsert', el: v.el } : { op: 'delete', id };
   }
 
@@ -600,6 +652,197 @@ export class Sync {
   // Tabellenänderung vom Server: false, wenn sie schon enthalten ist
   tableSeq(id) {
     return Math.max(this.streamSeq, this.structSeen.get(id) || 0);
+  }
+
+  keepStruct(op) {
+    this.ownStructs.set(op.id, [...(this.ownStructs.get(op.id) || []), { op, s: globalThis.TableOps.lines(op) }]);
+  }
+
+  /**
+   * Umbau einer anderen Person, wie er hier lautet: Hinter ihm liegen eigene, die der Server noch nicht hat oder erst danach bekam. Sie zählen ab jetzt
+   * auch selbst von dem neuen Stand aus.
+   */
+  structBeside(op, seq) {
+    // Schon über eine Antwort bekannt, die den Live-Stream überholt hat
+    if (seq <= (this.structSeen.get(op.id) || 0)) return [];
+    // Hier gelöscht und zurückgeholt, was der Server noch nicht hat: Alles Weitere zählt von diesem eigenen Stand aus
+    if (this.openOps(op.id).some((o) => o.op === 'upsert' || o.op === 'delete')) {
+      this.knows(op.id, seq);
+      this.skipped.set(op.id, [...(this.skipped.get(op.id) || []), { op, seq }]);
+      return [];
+    }
+    if (op.whole) return this.voidTable(op.id);
+    const own = this.ownStructs.get(op.id) || [], done = own.filter((e) => e.seq <= seq);
+    this.setStructs(op.id, own.filter((e) => !done.includes(e)));
+    return this.passOwn(op.id, globalThis.TableOps.lines(op), seq, done);
+  }
+
+  // Der eigene ganze Stand kam doch schon früher an, nur die Antwort ging verloren: Was danach umgebaut wurde, gilt auch hier
+  replay(part, seq) {
+    for (const id of new Set(part.filter((o) => o.op === 'upsert' || o.op === 'delete').map(idOf))) {
+      const list = this.skipped.get(id);
+      this.skipped.delete(id);
+      for (const x of list || []) if (x.seq > seq) this.emit('struct', x);
+    }
+  }
+
+  // Als Ganzes ersetzt, oder der eigene ganze Stand wurde abgelehnt: Wohin offene eigene Änderungen und Eingaben gehören, weiß niemand mehr. Unterwegs
+  // Befindliches lehnt der Server ab, der Rest geht gar nicht erst hinaus.
+  voidTable(id) {
+    const open = this.openOps(id).filter((o) => o.sb !== undefined);
+    // Auch Getipptes, das nur noch auf den Versand wartet: Seine Zelle ist nach dem alten Stand gezählt
+    const typed = [...this.older.flat(), ...this.extra].filter((o) => o.op === 'ttext' && o.id === id && o.cell);
+    for (const o of [...open, ...typed]) o[VOID] = true;
+    const before = this.unsentCount;
+    this.keepOlder((o) => !o[VOID]);
+    this.extra = this.extra.filter((o) => !o[VOID]);
+    if (this.queue.get(id)?.[VOID]) this.queue.delete(id);
+    if (this.unsentCount < before) this.emit('blocked', 'tableChanged');
+    this.ownStructs.delete(id);
+    return [globalThis.TableOps.ALL_GONE];
+  }
+
+  // Eigene Umbauten, die hier nicht mehr passen: Was angezeigt wird, zählt ohne sie, also auch alles Weitere. Was schon unterwegs ist, entscheidet der
+  // Server. Bis dahin ist offen, was eine Zeilennummer bedeutet (unsure): So lange nimmt op nichts an dieser Tabelle an.
+  setAside(id, ops) {
+    const own = this.ownStructs.get(id) || [], failed = own.filter((e) => ops.includes(e.op)), sent = this.sending.flat();
+    this.moveBack(id, failed); // zuerst: Es zählt, was nach ihnen kam
+    for (const o of ops) o[VOID] = true;
+    const waiting = failed.filter((e) => sent.includes(e.op));
+    if (waiting.length) this.unsure.set(id, [...(this.unsure.get(id) || []), ...waiting]);
+    if (waiting.length === ops.length) return;
+    this.keepOlder((o) => !o[VOID]);
+    this.extra = this.extra.filter((o) => !o[VOID]);
+    this.emit('blocked', 'tableChanged');
+  }
+
+  // Lässt sich die Tabelle gerade nicht ändern?
+  refuses(id) {
+    if (!this.unsure.has(id)) return false;
+    this.emit('blocked', 'tableChanged');
+    return true;
+  }
+
+  // Der Server hat über solche entschieden. Ausgeführt: Für alles hier ist es, als hätte jemand anderes umgebaut.
+  decided(part, seq, done) {
+    const settled = [];
+    for (const [id, list] of this.unsure) {
+      const mine = list.filter((e) => part.includes(e.op)), rest = list.filter((e) => !mine.includes(e));
+      if (!mine.length) continue;
+      if (rest.length) this.unsure.set(id, rest);
+      else this.unsure.delete(id);
+      settled.push(id);
+      for (const e of mine.filter((x) => done(x.op))) {
+        delete e.op[VOID];
+        this.emit('struct', { op: { id, ...globalThis.TableOps.asOne(e.s) }, seq });
+      }
+    }
+    return settled;
+  }
+
+  // Alles Offene an dieser Tabelle rechnet schon mit dem, was bis seq geschah, auch damit, dass aus einem eigenen Umbau nichts wurde
+  knows(id, seq) {
+    for (const o of this.openOps(id)) if (o.sb !== undefined) o.sb = Math.max(o.sb, seq);
+  }
+
+  setStructs(id, list) {
+    if (list.length) this.ownStructs.set(id, list);
+    else this.ownStructs.delete(id);
+  }
+
+  /**
+   * Einen Umbau an den eigenen, noch offenen Änderungen der Tabelle vorbeiführen: Danach zählen sie alle von dem Stand mit ihm aus. done: eigene, die er schon
+   * voraussetzt. after: nur an dem vorbei, was nach diesem eigenen Umbau kam. Liefert den Umbau, wie er hier gilt.
+   */
+  passOwn(id, s, seq, done = [], after = null) {
+    const Table = globalThis.TableOps, own = this.ownStructs.get(id) || [], open = this.openOps(id);
+    const step = (e) => {
+      [s, e.s] = Table.cross(s, e.s);
+      Object.assign(e.op, Table.asOne(e.s), seq === undefined ? {} : { sb: seq });
+    };
+    // Bestätigte stehen in keinem Paket mehr, sie kommen vor allem Offenen
+    let from = after ? own.indexOf(after) + 1 : 0;
+    for (; from < own.length && !open.includes(own[from].op); from++) step(own[from]);
+    const start = Math.max(after ? open.indexOf(after.op) : -1, ...done.map((e) => open.indexOf(e.op)));
+    for (const o of open.slice(start + 1)) {
+      const e = o.op === 'tstruct' && own.find((x) => x.op === o);
+      if (e) step(e);
+      else if (o.op === 'tpatch') Object.assign(o, Table.relocatePatch(o, Table.structs(s)), seq === undefined ? {} : { sb: seq });
+    }
+    return Table.structs(s);
+  }
+
+  /** Aus eigenen Umbauten wurde nichts: Alles, was danach kam, und die offenen Eingaben zählen wieder ohne sie. Liefert, was dafür umzuziehen ist. */
+  undoStructs(id, failed, seq) {
+    const out = [];
+    for (const e of failed.reverse()) {
+      if (!this.ownStructs.get(id)?.includes(e)) continue;
+      for (const s of globalThis.TableOps.inverse(e.s)) out.push(...this.passOwn(id, s, seq, [], e));
+      this.setStructs(id, this.ownStructs.get(id).filter((x) => x !== e));
+    }
+    return out;
+  }
+
+  /** Begrüßung nach einer Unterbrechung: was an den Tabellen inzwischen umgebaut wurde. Vor rebase und solange der alte Stand noch gilt. */
+  catchUp({ structs = [], structFrom = 0, took = [], board }) {
+    const late = new Map(); // Tabelle -> ab wann Umbauten hier noch fehlen, siehe replay
+    for (const part of this.sending) {
+      if (!took.includes(this.sent.get(part)?.packet)) continue;
+      this.sent.get(part).took = true;
+      for (const o of part) {
+        const id = (o.op === 'upsert' || o.op === 'delete') && idOf(o);
+        if (!this.skipped.has(id)) continue;
+        late.set(id, this.skipped.get(id)[0].seq - 1);
+        this.structSeen.delete(id);
+        this.skipped.delete(id);
+      }
+    }
+    if (!this.lastSeq) return;
+    const known = new Map(structs.map((x) => [x.id, x])), pending = [...this.pendingOps(), ...[...this.texts.map.values()].filter((s) => s.target.cell).map((s) => s.target)];
+    for (const id of new Set([...known.keys(), ...pending.filter((o) => o.cell || o.sb !== undefined).map((o) => o.id)])) {
+      const { list, from: reach } = known.get(id) || { list: [], from: structFrom };
+      const from = late.get(id) ?? Math.max(this.lastSeq, this.structSeen.get(id) || 0), failed = [];
+      if (from < reach || !board?.elements[id]) {
+        // Inzwischen gelöscht: Kommt sie wieder, dann vielleicht in einem anderen Stand.
+        // Was seitdem geschah, weiß auch der Server nicht mehr, etwa nach einem Neustart. Steht noch alles, wo es war, gilt das Offene weiter.
+        if (!this.unmoved(id, board?.elements[id])) {
+          this.emit('struct', { op: { id, whole: true }, seq: this.streamSeq });
+          continue;
+        }
+        this.knows(id, this.streamSeq);
+      }
+      for (const { seq, own, done, ...st } of list) {
+        if (own === undefined) {
+          if (seq > Math.max(from, reach)) this.emit('struct', { op: { id, ...st }, seq });
+          continue;
+        }
+        const e = own && (this.ownStructs.get(id) || []).find((x) => x.seq === undefined && x.op.opId === own);
+        if (e && done) e.seq = seq;
+        else if (e) failed.push(e);
+      }
+      this.moveBack(id, failed, this.streamSeq);
+      if (this.unsure.has(id)) this.knows(id, this.streamSeq);
+    }
+  }
+
+  // Hat der Server die Tabelle noch so, wie sie hier zuletzt bekannt war? In selbst geänderten Zellen darf auch schon das Eigene stehen.
+  unmoved(id, now) {
+    const was = this.merge.view(id, [])?.el || this.shown?.(id), open = this.openOps(id).filter((o) => o.sb !== undefined);
+    if (was?.type !== 'table' || now?.type !== 'table' || was.rows !== now.rows || was.cols !== now.cols) return false;
+    const own = new Map(), allow = (r, c, v) => own.set(`${r},${c}`, [...(own.get(`${r},${c}`) || []), String(v ?? '')]);
+    // Nach einem eigenen Umbau zählen die Nummern schon mit ihm
+    if (open.every((o) => o.op === 'tpatch')) {
+      for (const o of open) for (const [r, c, v] of o.cells || []) allow(r, c, v);
+      for (const s of this.texts.of(id).filter((x) => x.target.cell)) for (const v of [s.server, s.flying ? globalThis.TextOps.apply(s.server, s.flying.ops) : s.server, s.value]) allow(...s.target.cell, v);
+    }
+    const text = (t, r, c) => String(t.cells?.[r]?.[c] ?? '');
+    for (let r = 0; r < now.rows; r++) for (let c = 0; c < now.cols; c++) if (text(was, r, c) !== text(now, r, c) && !own.get(`${r},${c}`)?.includes(text(now, r, c))) return false;
+    return true;
+  }
+
+  moveBack(id, failed, seq) {
+    const structs = failed.length ? this.undoStructs(id, failed, seq) : [];
+    if (structs.length) this.emit('structBack', { id, structs });
   }
 
   incomingPartial(op, seq) {
@@ -616,9 +859,13 @@ export class Sync {
   // Nach dem Wiederverbinden: offene Änderungen liegen jetzt auf dem vollständigen Stand des Servers auf
   rebase(seq, current) {
     this.merge.reset();
-    for (const op of [...this.sending.flat(), ...this.unsent()]) {
-      if (tracked(op)) this.merge.rebase(idOf(op), current(idOf(op)), seq);
-    }
+    this.ownStructs.clear();
+    this.structSeen.clear();
+    // Ob ein eigener ganzer Stand früher ankam, zeigt vielleicht erst die Wiederholung
+    for (const id of [...this.skipped.keys()]) if (!this.openOps(id).some((o) => o.op === 'upsert' || o.op === 'delete')) this.skipped.delete(id);
+    this.unsure.clear();
+    for (const op of [...this.sending.flat(), ...this.unsent()]) if (tracked(op)) this.merge.rebase(idOf(op), current(idOf(op)), seq);
+    for (const op of this.pendingOps()) if (op.op === 'tstruct') this.keepStruct(op);
   }
 
   // Kommentare löscht der Server über eine eigene Operation, die nicht an den Absender zurückkommt
@@ -644,7 +891,7 @@ export class Sync {
       this.texts.abandon();
       return this.settleTail();
     }
-    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'flip', 'scaleVote', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
+    if (this.viewOnly && !(this.notes && ['ttext', 'tsync', 'reveal'].includes(o.op)) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'flip', 'scaleVote', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
     if (o.op === 'vote') delete o.userId;
     if (o.op === 'tsync' && this.asking.has(o.id)) return; // fragt sonst alle paar Sekunden nach
     if (tracked(o) && o.prev !== undefined) {
@@ -652,8 +899,12 @@ export class Sync {
       if (o.prev?.type === 'table') o[WORK] = globalThis.TableOps.work(o.prev, o);
       delete o.prev;
     }
+    if ((o.op === 'tpatch' || o.op === 'tstruct') && this.refuses(o.id)) {
+      return void this.emit('apply', [this.resolved(o.id)].filter(Boolean));
+    }
     // Kennung des Beitrags: Kommt er zweimal an, entsteht trotzdem nur einer
     if (o.op === 'comment' && o.action === 'add' && !o.key) o.key = uid();
+    if (o.op === 'tstruct') this.keepStruct(o);
     this.extra.push(stamped(o));
     this.schedule();
   }
@@ -786,9 +1037,19 @@ export class Sync {
         // Ab hier gilt die Reihenfolge des Servers
         this.sending = this.sending.filter((x) => x !== ops);
         const refused = new Set((res.rejected || []).map((x) => x.id));
+        const failed = new Map(); // Tabelle -> Umbauten, aus denen nichts wurde
+        const clear = this.decided(ops, res.seq, (o) => r.ok && !refused.has(o.id) && !res.undone?.includes(o.opId));
+        for (const o of ops) {
+          if (o.op !== 'tstruct') continue;
+          const e = (this.ownStructs.get(o.id) || []).find((x) => x.op === o);
+          if (!e) continue;
+          if (!r.ok || refused.has(o.id) || res.undone?.includes(o.opId)) failed.set(o.id, [...(failed.get(o.id) || []), e]);
+          else e.seq = res.seq;
+        }
         if (r.ok) {
           const taken = ops.filter((o) => !tracked(o) || !refused.has(idOf(o)));
-          this.merge.acked(taken, res.seq);
+          if (!m.took) this.merge.acked(taken.filter((o) => !o[VOID]), res.seq);
+          this.noteTables(taken, res.seq);
           // Auch aus Paketen mit unklarem Ausgang: Kamen sie nicht an, brächten sie sonst Älteres zurück
           const waiting = [...this.sending.filter((part) => !this.started.has(part) || this.sent.get(part)?.failed), ...this.older];
           taken.forEach((o) => supersede(this.queue, o));
@@ -807,8 +1068,19 @@ export class Sync {
         for (const op of res.revert || []) {
           authoritative(op);
           // Ganzer Stand einer Tabelle: Ihre Struktur ist bekannt, auch wenn der Live-Stream noch nachkommt
-          if (op.op === 'upsert' && op.el.type === 'table') this.structSeen.set(op.el.id, res.seq);
+          if (op.op !== 'upsert' || op.el.type !== 'table') continue;
+          for (const { seq, ...st } of op.missed || []) if (seq > this.streamSeq || (st.whole && seq === res.seq)) this.emit('struct', { op: { id: op.el.id, ...st }, seq });
+          this.moveBack(op.el.id, failed.get(op.el.id) || [], res.seq);
+          failed.delete(op.el.id);
+          this.structSeen.set(op.el.id, res.seq);
         }
+        for (const [id, list] of failed) {
+          // Abgelehnt, ohne dass der Server den gültigen Stand nennt: Dort gibt es die Tabelle gerade nicht. Kommt sie wieder, dann vielleicht anders.
+          if (res.undone && !res.renew) this.emit('struct', { op: { id, whole: true }, seq: res.seq });
+          else this.moveBack(id, list, res.undone ? res.seq : undefined);
+        }
+        for (const id of clear) this.knows(id, res.seq);
+        if (r.ok && !m.took) this.replay(ops, res.seq);
         if (res.marks && res.marks.length) this.emit('marks', res.marks);
         // Zurückgenommenes auch dann anzeigen, wenn es einen Abgleich-Eintrag hat (z. B. mitgewanderte Kommentare)
         const ids = new Set([...ops.filter(tracked).map(idOf), ...direct.map(idOf), ...(res.revert || []).map(idOf)]);
@@ -898,7 +1170,7 @@ export class Sync {
 
   // Noch nicht bestätigte eigene Änderungen (für den Abgleich nach einem Wiederverbinden)
   pendingOps() {
-    return [...this.sending.flat(), ...this.unsent()].filter(tracked);
+    return [...this.open.flat(), ...this.unsent()].filter((o) => tracked(o) && !o[VOID]);
   }
 
   signal(kind, data) {

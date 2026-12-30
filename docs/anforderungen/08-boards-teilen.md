@@ -286,6 +286,7 @@
   - Nach dem Update auf 4.27.0 trägt der Server den Suchtext vorhandener Elemente im Hintergrund nach, ohne den Start zu verzögern.
   - Geändert in 4.47.0: Auch die Rückseiten von Wendekarten werden durchsucht.
   - Geändert in 4.55.3: Aus langen Dokumenten, Tabellen und Kommentaren liest der Server nur das Stück um die Fundstelle. Je Person läuft eine Suche zugleich, weitere warten.
+  - Geändert in 4.68.0: Die Befehlspalette (REQ-EDIT-013) nutzt dieselbe Suche und denselben Zugriffsschutz, dazu bis zu 20 Boards, deren Name passt.
 
 ### REQ-BOARD-021 Mitbesitzer
 - **Seit:** 4.29.0 · **Priorität:** Soll · **Status:** umgesetzt

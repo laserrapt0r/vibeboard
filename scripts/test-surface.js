@@ -25,13 +25,13 @@ async function desk() {
   const said = [], offered = [], pending = [];
   const T = (s, ...v) => (Array.isArray(s) ? s.reduce((a, part, i) => a + part + (v[i] ?? ''), '') : s);
   const sent = [], texts = new TextSessions((o) => sent.push(o), () => 1);
-  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert: (el) => sent.push({ op: 'upsert', el }), remove() {}, texts, textSettled: () => app.settled !== false, op() {}, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
+  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert: (el) => sent.push({ op: 'upsert', el }), remove() {}, texts, textSettled: () => app.settled !== false, op() {}, refuses: () => false, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
   const editor = { value: '', style: {}, blur() {} };
   const none = () => {}, same = (x) => x;
   const core = require('./limit-cases').fromCore([
     'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'setWithText', 'writeEl', 'stepText', 'showEditedText', 'runsOf', 'cellValid', 'MAX_TYPED_CELLS', 'onlyTyped', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
     'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder', 'cellsOut', 'clampCells',
-    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'dropUndone', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'applyRemoteStructs', 'tablePatch', 'tableStruct',
+    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'dropUndone', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'applyRemoteStructs', 'tablePatch', 'tableStruct', 'tableWhole',
   ], {
     app, T, tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
     toast: (text, ms, action) => said.push({ text, action }), offerLost: (text, why) => offered.push([text, why]), fitsText, withRuns, KEEP_MIN, TextOps: globalThis.TextOps, TextRuns: globalThis.TextRuns, TEXT_KEYS: ['text', 'title', 'label', 'description'],

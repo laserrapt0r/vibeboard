@@ -122,7 +122,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Symboles informatiques et techniques :** Kubernetes (le jeu officiel, Apache-2.0), Affinity (plus de 550 symboles réseau d’ecceman, domaine public, en neuf styles), Red Hat (550 symboles informatiques, CC BY 4.0), Cisco (289 icônes réseau, libres d’utilisation sans modification), environ 1 700 symboles informatiques d’IBM Carbon (Apache-2.0) pour l’IA et l’apprentissage automatique, le cloud, les données, la sécurité, le développement, les appareils, les fichiers, la finance et les commandes d’interface, ainsi que des symboles électriques selon la CEI 60617 et de génie des procédés selon l’ISO 10628 dessinés pour vibeboard (pompes, réservoirs, échangeurs de chaleur, robinetterie, instrumentation). Les symboles électriques et de procédés gardent leur taille et les connecteurs s’accrochent à leurs bornes.
 - **Packs de formes personnalisés :** l’administration importe des gabarits Visio (`.vssx`, `.vss`), des fichiers SVG ou une archive ZIP, par exemple les téléchargements officiels d’icônes d’AWS, d’Azure ou de Google Cloud. vibeboard reconnaît leur structure, conserve groupes et noms, nettoie chaque fichier sur le serveur et met le pack à disposition de tous. Un aperçu montre chaque symbole avant l’enregistrement, pour le choisir et l’adapter, et détecte les doublons. vibeboard ne fournit pas ces icônes de fabricants ; leur utilisation relève des conditions du fabricant.
 - Travailler vite : Tab en tapant ajoute la note ou forme suivante à côté, un double-clic garde un outil actif et le menu des formes montre celles récemment utilisées. Dans les modèles, les libellés se modifient directement et les fonds restent verrouillés ; les modèles de rétro et de brainstorming proposent leur déroulé ou minuteur. Glisser une carte dans une colonne Kanban définit son statut, et un cadre peut être supprimé avec son contenu.
-- Palette de commandes (Ctrl+K) pour les commandes, réglages, cadres, modèles et contenus du tableau ; reproduction du format (menu « Plus » de la barre contextuelle, Ctrl+Alt+C/V).
+- Palette de commandes (Ctrl+K) pour les commandes, réglages, cadres, modèles, contenus du tableau et autres tableaux par nom ou contenu ; reproduction du format (menu « Plus » de la barre contextuelle, Ctrl+Alt+C/V).
 - Formules dans les tableaux : `=SOMME(B2:B5)`, `=B2*C2` et plus ; un clic sur une cellule insère sa référence, Σ calcule sur les cellules sélectionnées.
 - **Épingler au bord de l’écran :** les éléments choisis restent visibles en miniature pendant les déplacements ; un clic mène à l’original. Uniquement pour toi, dans ce navigateur
 - **Plan :** les cadres dans des cadres apparaissent comme sous-sections dans le panneau des cadres, avec recherche, filtre et sélection multiple
@@ -161,7 +161,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Chat du curseur :** Avec `/`, affichez un court message directement à côté de votre propre pointeur de souris, sans créer de commentaire
 - Liste des participants avec « Suivre » (suivre la vue d'une personne), « Tout le monde me rejoint » et « Tout le monde me suit »
 - **Mode privé :** Au début, tout le monde collecte en secret : les nouveaux contenus ne sont visibles que par leur
-  auteur, jusqu'à ce qu'ils soient révélés ensemble. Le serveur ne communique auparavant les contenus à personne d'autre.
+  auteur, jusqu'à ce qu'ils soient révélés ensemble. Le serveur ne communique auparavant les contenus à personne d'autre. Vos propres contributions peuvent aussi être révélées une à une pendant que le mode continue.
 - Réactions volantes (emojis) et pointeur laser
 - Reconnexion automatique ; les modifications non envoyées ne sont pas perdues
 - **État de l'enregistrement** dans l'en-tête : « Enregistré » seulement lorsque toutes vos modifications sont arrivées
@@ -311,6 +311,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   - Toutes les cartes sous forme de liste, groupées par statut, avec les sommes de story points.
   - Filtres « Ouverte », « Attribué à moi », « En retard » ; un clic mène à la carte.
 - **Mes tâches** sur la page d'accueil : toutes les cartes qui me sont attribuées dans tous mes tableaux, triées par échéance.
+- **Avis d'attribution et rappels :** Toute personne désignée responsable sur une carte ou dans la colonne Personnes d'un tableau l'apprend par la cloche et par e-mail. Une fois par jour, vibeboard rappelle les cartes, commentaires attribués et lignes de tableau bientôt à échéance ; le délai se règle dans le profil.
 - **Plusieurs responsables :** Jusqu’à trois personnes par carte ; elle apparaît dans « Mes tâches » pour chacune.
 - **Historique des versions :**
   - Enregistrer des états, versions automatiques toutes les 30 minutes pendant l'édition.
@@ -860,6 +861,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `cloud_revokes` | Mots de passe d’application encore à révoquer dans Nextcloud, chiffrés ; supprimés après 7 jours au plus |
 | `unfinished_copies` | Copies d’un dossier en cours ; le prochain démarrage met ce qui reste à la corbeille |
 | `announcements`, `announcement_teams`, `announcement_seen` | Annonces de l’administration, équipes concernées et personnes qui les ont masquées |
+| `due_told` | Tâches à échéance déjà rappelées à une personne (sans contenu) |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Conservations légales, tableaux concernés et copies de ce qui y a été supprimé entre-temps |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et

@@ -197,5 +197,29 @@ for (let seed = 1; seed <= RUNS; seed++) {
   check(Date.now() - t0 < 500, `Kanten der großen Tabelle: ${Date.now() - t0} ms`);
 }
 
+/* ---------------- Ganzer Stand als Umbau (Rückgängig) ---------------- */
+
+{
+  const again = (prev, steps) => {
+    const mid = Ops.applyStruct(prev, steps.struct);
+    return steps.patch ? Ops.applyPatch(mid, steps.patch) : mid;
+  };
+  const same = (a, b) => [a.cells, a.rows, a.cols, a.colDefs || null].every((v, i) => JSON.stringify(v) === JSON.stringify([b.cells, b.rows, b.cols, b.colDefs || null][i])) && Math.abs(a.h - b.h) < 0.01 && a.rowH.every((v, i) => Math.abs(v - b.rowH[i]) < 1e-4);
+  // Lauter gleiche leere Zeilen: Nur die Angabe des Schritts sagt, welche es war
+  const empty = { ...table(6, 2), cells: Array.from({ length: 6 }, () => ['', '']) };
+  const more = Ops.applyStruct(empty, { action: 'insertRows', at: 2, count: 1 });
+  eq(Ops.asSteps(more, empty, 2)?.struct.at, 2, 'die eingefügte Zeile, nicht irgendeine leere');
+  eq(Ops.asSteps(empty, more, 2)?.struct.at, 2, 'ebenso beim Wiederholen');
+  // Gelöschte Zeile mit Inhalt, Format und Höhe kommt vollständig zurück
+  let t = Ops.applyPatch(table(5, 3), { cells: [[2, 1, 'Wert']], styles: [[2, 1, { b: true }]], props: { rowH: [0.1, 0.1, 0.5, 0.2, 0.1] } });
+  const less = Ops.applyStruct(t, { action: 'deleteRows', at: 2, count: 1 }), back = Ops.asSteps(less, t, 2);
+  check(back && same(again(less, back), t) && JSON.stringify(again(less, back).styles[2][1]) === '{"b":true}', 'gelöschte Zeile kommt mit Inhalt, Format und Höhe zurück');
+  t = Ops.applyPatch(table(3, 4), { cells: [[0, 3, '=A1+B1']] });
+  const narrow = Ops.applyStruct(t, { action: 'deleteCols', at: 1, count: 1 }), wide = Ops.asSteps(narrow, t, 1);
+  check(wide && JSON.stringify(again(narrow, wide).cells) === JSON.stringify(t.cells), 'Formeln stimmen wieder');
+  eq(Ops.asSteps(t, { ...table(2, 3) }), null, 'Zeile und Spalte zugleich: nur im Ganzen');
+  eq(Ops.asSteps(more, { ...empty, unbekannt: 1 }, 2), null, 'unbekannte Felder: nur im Ganzen');
+}
+
 console.log(failed ? `${failed} Abweichungen` : `Verbundene Zellen: Einzelfälle und ${RUNS} zufällige Folgen bestanden`);
 process.exit(failed ? 1 : 0);

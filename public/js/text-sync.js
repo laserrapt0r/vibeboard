@@ -206,7 +206,9 @@ export class TextSession {
     const T = Ops();
     this.asked = 0;
     // Die offene Eingabe steckt schon im Text des Servers, ihre Schritte kennt er nicht mehr: Sie gehört ab jetzt zum bekannten Stand
-    if (msg.acked && this.flying?.opId === msg.acked) {
+    // Ohne eigene Grundlage (fresh) helfen auch ihre Schritte nicht: Es zählt nur, dass sie angekommen ist
+    const mine = this.flying && (msg.acked === this.flying.opId || (this.fresh && msg.entries?.some((e) => e.opId === this.flying.opId)));
+    if (mine) {
       const R = Runs(), { ops, fmt } = this.flying;
       const known = T.apply(this.server, ops);
       this.serverRuns = R.format(R.map(this.serverRuns, ops, this.server), fmt, known.length);
@@ -234,7 +236,7 @@ export class TextSession {
       if (after !== before) this.tell(T.diff(before, after), before);
       return;
     }
-    for (const e of msg.entries || []) {
+    for (const e of (!mine && msg.entries) || []) {
       if (e.seq <= this.seq) continue;
       this.step(T.apply(this.server, e.ops), e, e.seq);
     }
@@ -314,14 +316,18 @@ export class TextSessions {
     return typed;
   }
 
-  /** Zellen sind umgezogen; null: Die Zelle gibt es nicht mehr. */
-  moveCell(id, map) {
+  /** Zellen sind umgezogen; null: Die Zelle gibt es nicht mehr. offer: War das nicht die Person selbst, will sie ihre Eingabe vielleicht behalten. */
+  moveCell(id, map, offer = false) {
     const cells = this.of(id).filter((s) => s.target.cell);
     for (const s of cells) this.map.delete(textKey(s.target));
     for (const s of cells) {
       const m = map(s.target.cell[0], s.target.cell[1]);
-      if (!m) continue;
+      if (!m) {
+        if (offer && !s.attached) s.discard(); // Einen offenen Editor schließt closeLostEdit, und das bietet den Text selbst an
+        continue;
+      }
       s.target = { ...s.target, cell: m };
+      s.req = newId(); // Eine Antwort von vor dem Umzug meint vielleicht eine andere Zelle
       this.map.set(textKey(s.target), s);
       // Der Server passt Formeln an die neue Struktur an: von ihm den gültigen Text holen
       s.requestSync(Date.now(), true);

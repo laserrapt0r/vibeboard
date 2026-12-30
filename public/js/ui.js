@@ -989,7 +989,8 @@ export function buildCtx() {
     else items.push(toggleBtn('link', !!where, where ? T('Link: ') + where : T('Link hinzufügen'), () => app.emit('editLink', one.id)));
   }
   if (items.length) items.push(sep());
-  if (!notes) for (const it of selectionExtras(sel).filter((x) => x.primary)) items.push(actBtn(it.icon, it.label, leavingEdit((e) => it.onClick(e.currentTarget))));
+  // notes: auch für Gäste, die nur eigene Notizen schreiben
+  for (const it of selectionExtras(sel).filter((x) => (notes ? x.notes : x.primary))) items.push(actBtn(it.icon, it.label, leavingEdit((e) => it.onClick(e.currentTarget))));
   // Läuft die Formatübertragung, muss sie sich auch wieder beenden lassen
   if (app.brushing) {
     const brush = actBtn('brush', T('Format übertragen beenden (Esc)'), leavingEdit(stopBrush), 'active');

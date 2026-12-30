@@ -656,6 +656,15 @@ const SEEDS = {
     const { rows: [a] } = await c.query(`SELECT for_all, created_by, (SELECT count(*)::int FROM announcement_teams) + (SELECT count(*)::int FROM announcement_seen) AS left FROM announcements WHERE id = 52`);
     if (!a || a.for_all || a.created_by !== null || a.left) throw new Error(`Ankündigungen: ${JSON.stringify(a)}`);
   },
+  53: async (c) => {
+    const { rows: [u] } = await c.query('SELECT bool_and(notify_tasks) AS tasks, min(due_days)::int AS lo, max(due_days)::int AS hi FROM users');
+    if (!u.tasks || u.lo !== 1 || u.hi !== 1) throw new Error(`Vorgaben der Konten: ${JSON.stringify(u)}`);
+    for (const kind of ['assigned', 'due_soon', 'workspace_access', 'board_news']) await c.query(`INSERT INTO notifications (user_id, board_id, kind, element_id) VALUES (1, 'b1', $1, 'e1')`, [kind]);
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (953, 'faellig', 'faellig53@example.org', 'scrypt$16384$8$1$x$y', 'user')`);
+    await c.query(`INSERT INTO due_told VALUES (953, 'b1', 'e1', '2027-01-01')`);
+    await c.query('DELETE FROM users WHERE id = 953');
+    if ((await c.query('SELECT 1 FROM due_told')).rows.length) throw new Error('Vermerke zu Erinnerungen überleben das Konto');
+  },
 };
 
 // Fremdschlüssel, deren Spalten kein Index anführt: Beim Löschen der Zeile, auf die sie zeigen, läse die Datenbank sonst die ganze Tabelle.

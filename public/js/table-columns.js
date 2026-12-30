@@ -31,6 +31,8 @@ export function openColumn(id, c) {
   const type = h('select', { id: 'col-type', onchange: () => show() }, TYPES.map(([k, l]) => h('option', { value: k, selected: k === def.t }, l)));
   const digits = h('select', {}, [['', T('Wie eingegeben')], ...Array.from({ length: F.MAX_DECIMALS + 1 }, (_, i) => [i, String(i)])].map(([v, l]) => h('option', { value: v, selected: String(def.d ?? '') === String(v) }, l)));
   const currency = h('select', {}, F.CURRENCIES.map((k) => h('option', { value: k, selected: k === (def.cur || 'EUR') }, k)));
+  const tell = h('input', { type: 'checkbox', checked: !def.mute }), due = h('input', { type: 'checkbox', checked: !!def.due });
+  const tellBox = h('label', { class: 'check' }, tell, T('Personen benachrichtigen, die hier eingetragen werden')), dueBox = h('label', { class: 'check' }, due, T('Personen der Zeile vor diesem Datum erinnern'));
   const digitsBox = h('label', {}, T('Nachkommastellen'), digits), currencyBox = h('label', {}, T('Währung'), currency);
 
   // Auswahlwerte. was: bisheriger Name, damit Umbenennen die Zellen mitnimmt
@@ -65,7 +67,7 @@ export function openColumn(id, c) {
     h('button', { type: 'button', class: 'btn small', onclick: () => (rules.children.length < F.MAX_RULES ? addRule().focus() : toast(T`Höchstens ${F.MAX_RULES} Bedingungen`)) }, T('Bedingung hinzufügen')),
     h('p', { class: 'muted small' }, T('Die erste zutreffende Bedingung zählt.')));
 
-  const read = () => F.cleanDef({ t: type.value, ...(digits.value !== '' ? { d: Number(digits.value) } : {}), cur: currency.value, opts: readOptions(), rules: readRules() });
+  const read = () => F.cleanDef({ t: type.value, ...(digits.value !== '' ? { d: Number(digits.value) } : {}), cur: currency.value, opts: readOptions(), rules: readRules(), mute: !tell.checked, due: due.checked });
   const note = h('p', { class: 'muted small', 'aria-live': 'polite' });
   const check = () => {
     const t = getEl(id);
@@ -81,6 +83,8 @@ export function openColumn(id, c) {
     const t = getEl(id);
     digitsBox.classList.toggle('hidden', !['number', 'currency', 'percent'].includes(type.value));
     currencyBox.classList.toggle('hidden', type.value !== 'currency');
+    tellBox.classList.toggle('hidden', type.value !== 'person');
+    dueBox.classList.toggle('hidden', type.value !== 'date');
     optionBox.classList.toggle('hidden', type.value !== 'select');
     // Vorschlag aus dem, was schon in der Spalte steht
     if (type.value === 'select' && !options.children.length && t) {
@@ -117,7 +121,7 @@ export function openColumn(id, c) {
     m.close();
     if (cells.length || JSON.stringify(next) !== JSON.stringify(t.colDefs?.[col] || null)) act(() => tablePatch(t, { defs: [[col, next]], ...(cells.length ? { cells } : {}) }));
   } },
-  h('label', {}, T('Typ'), type), h('div', { class: 'form-row' }, digitsBox, currencyBox), optionBox, ruleBox, note,
+  h('label', {}, T('Typ'), type), h('div', { class: 'form-row' }, digitsBox, currencyBox), tellBox, dueBox, optionBox, ruleBox, note,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
 
   const follow = (op) => {

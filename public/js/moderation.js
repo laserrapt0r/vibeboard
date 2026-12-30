@@ -138,6 +138,7 @@ const REASONS = {
   scaleFresh: T('Gerade kamen noch Stimmen dazu. Zeige das Ergebnis in etwa 10 Sekunden noch einmal.'),
   reviewLock: T('Dieser Inhalt wird gerade geprüft und ist bis zur Entscheidung gesperrt. Kommentieren geht weiter.'),
   ownerOnly: T('Das kann nur der Besitzer des Boards.'),
+  tableChanged: T('Andere haben die Tabelle inzwischen stark umgebaut. Deine Änderung daran wurde nicht übernommen.'),
   tooMany: T('Das waren zu viele Änderungen auf einmal. Ein Teil wurde nicht übernommen.'),
   breakout: T('Es läuft schon eine Gruppenarbeit.'),
   breakoutLead: T('Die Gruppenarbeit steuert, wer sie gestartet hat.'),

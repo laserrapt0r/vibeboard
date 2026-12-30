@@ -1,7 +1,7 @@
 // Befehlspalette (Strg+K): alles Erreichbare per Suche. Sichtbare Schaltflächen werden zur Laufzeit eingesammelt, statt eine zweite
 // Liste zu pflegen: So gelten Rechte, Sprache und aktive Auswahl von selbst, und neue Funktionen erscheinen ohne Zutun.
 import { T } from './i18n.js';
-import { h, composing, modal, loadPref, savePref, ICONS } from './util.js';
+import { h, api, composing, modal, loadPref, savePref, ICONS } from './util.js';
 import {
   app, getEl, bounds, fitTo, frames, setSelection, saveSettings, applyView, revealFolded,
 } from './core.js';
@@ -16,6 +16,9 @@ import { savedViews, goToView, saveCurrentView, headings, goToHeading } from './
 const SOURCES = [['#tools', () => T('Werkzeug')], ['#topbar', () => T('Board')], ['#topright', () => T('Board')], ['#bottom-left', () => T('Board')], ['#zoomctl', () => T('Ansicht')], ['#ctxbar', () => T('Auswahl')]];
 const MAX_SHOWN = 40;
 const RECENT_KEY = 'paletteRecent';
+const ASK_MS = 300; // so lange ruht die Eingabe, bevor der Server nach anderen Boards sucht
+const MAX_ELSEWHERE = 30;
+const HITS_EACH = 3; // Fundstellen je anderem Board
 
 // Knöpfe, die in schmalen Fenstern hinter „Mehr“ gewandert sind, sind ausgeblendet, aber nicht verboten
 const FOLDED = '.folded';
@@ -146,6 +149,20 @@ function score(words, cmd) {
   return total + (cmd.low ? 0 : 2);
 }
 
+// Andere Boards, nach Namen und Inhalt. Welche die Person öffnen darf und was sie darin sieht, entscheidet der Server.
+function fromElsewhere({ names = [], boards = [] }, visit) {
+  const label = (b) => (b.archived ? T`${b.name} (archiviert)` : b.name);
+  return [
+    ...names.filter((b) => b.id !== app.boardId).map((b) => ({ id: 'o:' + b.id, label: label(b), group: T('Anderes Board'), icon: ICONS.grid, href: '/board/' + b.id })),
+    ...boards.filter((b) => b.id !== app.boardId).flatMap((b) => b.items.slice(0, HITS_EACH).map((i) => ({ id: `o:${b.id}:${i.id}`, label: i.text, group: label(b), icon: ICONS.grid, href: `/board/${b.id}#el=${encodeURIComponent(i.id)}` }))),
+  ].slice(0, MAX_ELSEWHERE).map((c) => ({ ...c, elsewhere: true, run: (tab) => visit(c.href, tab) }));
+}
+
+function visit(href, tab) {
+  if (tab) window.open(href, '_blank', 'noopener');
+  else location.assign(href);
+}
+
 function search(query, recent, texts) {
   const q = plain(query.trim());
   const seen = new Map();
@@ -170,18 +187,18 @@ function search(query, recent, texts) {
 function open() {
   if (document.querySelector('.modal-back')) return;
   const recent = loadPref(RECENT_KEY, []);
-  let items = [], index = 0, cached = null;
+  let items = [], index = 0, cached = null, timer = null, asked = '', elsewhere = { state: 'idle' };
   const texts = () => (cached = cached || boardTexts());
   const list = h('ul', { class: 'palette-list', id: 'palette-list', role: 'listbox', 'aria-label': T('Befehle') });
   const input = h('input', {
-    class: 'palette-input', 'data-passing': '', type: 'text', placeholder: T('Befehl, Frame, Vorlage oder Inhalt suchen …'), autocomplete: 'off', spellcheck: 'false',
+    class: 'palette-input', 'data-passing': '', type: 'text', placeholder: T('Befehl, Inhalt oder anderes Board suchen …'), autocomplete: 'off', spellcheck: 'false',
     role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'palette-list', 'aria-autocomplete': 'list', 'aria-label': T('Befehl suchen'),
   });
-  const run = (cmd) => {
-    savePref(RECENT_KEY, [cmd.id, ...recent.filter((x) => x !== cmd.id)].slice(0, 8));
+  const run = (cmd, tab = false) => {
+    if (!cmd.elsewhere) savePref(RECENT_KEY, [cmd.id, ...recent.filter((x) => x !== cmd.id)].slice(0, 8));
     m.close();
     // Erst schließen: Viele Befehle öffnen selbst Dialoge oder Menüs
-    setTimeout(cmd.run, 0);
+    setTimeout(cmd.run, 0, tab);
   };
   const mark = () => {
     [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === index)));
@@ -191,18 +208,42 @@ function open() {
       input.setAttribute('aria-activedescendant', li.id);
     } else input.removeAttribute('aria-activedescendant');
   };
-  const refresh = () => {
-    items = search(input.value, recent, texts);
-    index = 0;
-    list.replaceChildren(...items.map((c, i) => h('li', { class: 'palette-item', id: 'palette-' + i, role: 'option', onclick: () => run(c) },
+  // Gäste haben keine anderen Boards. Was hinausgeht, ist nur der Suchtext, und nur an den eigenen Server.
+  const ask = () => {
+    const q = input.value.trim();
+    if (q === asked) return;
+    asked = q;
+    clearTimeout(timer);
+    elsewhere = { state: 'idle' };
+    if (!app.me || app.me.guest || q.length < 2) return;
+    elsewhere = { state: 'busy' };
+    timer = setTimeout(async () => {
+      const found = await api(`/api/search?names=1&q=${encodeURIComponent(q)}`, { quiet: true }).then((r) => ({ state: 'done', ...r }), () => ({ state: 'failed' }));
+      if (asked !== q || !list.isConnected) return; // inzwischen weitergetippt oder geschlossen
+      elsewhere = found;
+      refresh(items[index]?.id);
+    }, ASK_MS);
+  };
+  // keep: gewählter Eintrag, der gewählt bleibt, wenn die Treffer aus anderen Boards dazukommen
+  const refresh = (keep = null) => {
+    const here = search(input.value, recent, texts);
+    items = [...here, ...fromElsewhere(elsewhere, visit)];
+    index = Math.max(0, items.findIndex((c) => c.id === keep));
+    const first = here.length;
+    list.replaceChildren(...items.map((c, i) => h('li', { class: 'palette-item' + (i === first ? ' palette-elsewhere' : ''), id: 'palette-' + i, role: 'option', onclick: (e) => run(c, e.ctrlKey || e.metaKey), onauxclick: (e) => e.button === 1 && c.elsewhere && run(c, true) },
       h('span', { class: 'palette-icon', html: c.icon || ICONS.more || '' }),
       h('span', { class: 'palette-label' }, c.label),
       h('span', { class: 'muted small' }, c.hint || c.group))));
-    if (!items.length) list.append(h('li', { class: 'muted pad' }, T('Nichts gefunden')));
-    if (items.more) list.append(h('li', { class: 'muted pad small', role: 'presentation' }, T('Es gibt weitere Treffer. Alle Stellen auf dem Board zeigt die Suche mit Strg+F.')));
+    const note = elsewhere.state === 'busy' ? T('Andere Boards werden durchsucht …') : elsewhere.state === 'failed' ? T('Andere Boards lassen sich gerade nicht durchsuchen.') : '';
+    if (note) list.append(h('li', { class: 'muted pad small', role: 'presentation' }, note));
+    else if (!items.length) list.append(h('li', { class: 'muted pad' }, T('Nichts gefunden')));
+    if (here.more) list.append(h('li', { class: 'muted pad small', role: 'presentation' }, T('Es gibt weitere Treffer. Alle Stellen auf dem Board zeigt die Suche mit Strg+F.')));
     mark();
   };
-  input.addEventListener('input', refresh);
+  input.addEventListener('input', () => {
+    ask();
+    refresh();
+  });
   input.addEventListener('keydown', (e) => {
     if (composing(e)) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -212,7 +253,7 @@ function open() {
       mark();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (items[index]) run(items[index]);
+      if (items[index]) run(items[index], e.ctrlKey || e.metaKey);
     }
   });
   const m = modal(T('Befehle'), h('div', {}, input, list));

@@ -870,7 +870,7 @@ export function commit() {
     if (JSON.stringify(a) !== JSON.stringify(b)) changed = true;
   }
   if (changed) {
-    if (!joinStep(t.before, after)) undoStack.push({ before: t.before, after });
+    if (!joinStep(t.before, after)) undoStack.push({ before: t.before, after, ...(t.structs ? { structs: t.structs } : {}) });
     if (undoStack.length > 300) undoStack.shift();
     redoStack.length = 0;
     app.emit('history');
@@ -1242,7 +1242,7 @@ function applySnapshot(map, opposite, step = null, rest = []) {
         if (next.text !== el.text) next = autoHeight(next);
         // Hing die Linie vorher an etwas, das es nicht mehr gibt, bleibt sie, wo sie ist: Sonst wäre sie unsichtbar
         if (line([id, next])) for (const end of ['from', 'to']) if (!attached(next[end])) next[end] = cur[end];
-        setWithText(next);
+        if (!tableWhole(cur, next, step?.structs?.get(id))) setWithText(next);
         if (next.type === 'table') app.sync.texts.forgetClosed(id); // Zeilen oder Spalten: Die ganze Tabelle geht hinaus
         continue;
       }
@@ -1537,13 +1537,24 @@ export function tablePatch(t, p) {
   return n;
 }
 
+// Zeilen oder Spalten zurücknehmen oder wiederholen: als Umbau, nicht als ganze Tabelle. So bleibt, was andere im selben Moment daran ändern.
+// at: wo der Schritt sie eingefügt oder gelöscht hatte
+function tableWhole(cur, next, at = null) {
+  if (next.type !== 'table' || cur.type !== 'table' || !otherSize(cur, next)) return false;
+  const steps = TableOps.asSteps(cur, next, at), mid = steps && tableStruct(cur, steps.struct);
+  if (mid && steps.patch) tablePatch(mid, steps.patch);
+  return !!mid;
+}
+
 export function tableStruct(t, st) {
   const n = TableOps.applyStruct(t, st);
   if (!n) return null;
+  if (app.sync.refuses(t.id)) return n; // gleich hier: Sonst zögen Eingaben mit einem Umbau um, den es nicht gibt
+  if (tx) (tx.structs = tx.structs || new Map()).set(t.id, st.at);
   setEl(n, false);
   app.sync.texts.moveCell(t.id, (r, c) => TableOps.mapCell({ op: 'tstruct', ...st }, r, c));
   app.emit('tablemoved', { op: 'tstruct', id: t.id, ...st });
-  if (!app.viewOnly) app.sync.op({ op: 'tstruct', id: t.id, ...st, opId: uid(), prev: t });
+  if (!app.viewOnly) app.sync.op({ op: 'tstruct', id: t.id, ...st, opId: uid(), prev: t, sb: app.sync.tableSeq(t.id) });
   return n;
 }
 
@@ -1555,7 +1566,6 @@ export function applyRemoteTableOp(op, own = false, overtaken = false) {
   if (op.op === 'tstruct') {
     const n = TableOps.applyStruct(t, op);
     if (!n) return;
-    followStruct(op, own);
     if (!own) followSteps(op, overtaken);
     applyRemoteOp({ op: 'upsert', el: n, followed: true });
   } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op) });
@@ -1572,8 +1582,17 @@ export function applyRemoteStructs(op, next, overtaken) {
 
 /** Bearbeitete Zelle, Zellauswahl und Cursor wandern mit einer Strukturänderung mit. Eigens, weil der Stand selbst schon da
  *  sein kann: Die Antwort auf eine eigene Änderung überholt den Live-Stream manchmal. */
-export function followStruct(op, own = false) {
-  app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c));
+export function followStruct(op, seq) {
+  for (const st of app.sync.structBeside(op, seq)) followOne({ op: 'tstruct', id: op.id, ...st });
+}
+
+/** Der Server hat einen eigenen Umbau nicht übernommen: Was mit ihm umgezogen ist, zieht zurück */
+export function followBack(id, structs) {
+  for (const st of structs) followOne({ op: 'tstruct', id, ...st });
+}
+
+function followOne(op) {
+  app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c), true);
   app.emit('tablemoved', op);
   const ed = app.editing;
   if (ed && ed.id === op.id && ed.cell) {
@@ -1586,7 +1605,7 @@ export function followStruct(op, own = false) {
     const a = TableOps.mapCell(op, cs.r0, cs.c0), b = TableOps.mapCell(op, cs.r1, cs.c1);
     app.cellSel = a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : shrunk(op, cs);
     // Nichts davon übrig: Bliebe die Tabelle gewählt, träfe die nächste Taste oder ein offenes Menü sie als Ganzes
-    if (!app.cellSel && !own) cellsGone(op.id);
+    if (!app.cellSel) cellsGone(op.id);
     app.emit('selection');
   }
 }

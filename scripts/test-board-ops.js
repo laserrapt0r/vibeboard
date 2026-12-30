@@ -618,6 +618,202 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual([t.rows, t.cells.length, t.cells.at(-1)[0]], [190, 190, 'z229'], 'Zeilen rücken nach');
   }
 
+  /* ---- Privater Modus: Aufdecken einzelner eigener Beiträge ---- */
+  {
+    const note = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, z: 1, text: 'geheim ' + id, ...o });
+    const make = (session = {}) => {
+      const b = board([note('meins', { priv: '2', privName: 'P2' }), note('noch', { priv: '2', privName: 'P2' }), note('fremd', { priv: '3', privName: 'P3' }), note('offen')], { privateMode: { active: true, by: 'P1', byId: '1', startedAt: 1, anonymous: false }, ...session });
+      return { b, owner: person(b, 1, 'owner'), two: person(b, 2, 'editor'), three: person(b, 3, 'editor'), v: person(b, 4, 'viewer') };
+    };
+    const { b, owner, two, three, v } = make();
+    send(b, two, { op: 'reveal', ids: ['meins', 'fremd', 'offen', 'fehlt', null, {}] });
+    assert.deepStrictEqual(['meins', 'noch', 'fremd'].map((id) => b.elements.get(id).priv ?? null), [null, '2', '3'], 'nur das eigene Genannte');
+    assert.ok(!('privName' in b.elements.get('meins')) && b.session.privateMode.active, 'der Modus läuft weiter');
+    for (const p of [owner, three, v]) assert.deepStrictEqual(p.res.got.filter((o) => o.op === 'upsert').map((o) => [o.el.id, o.el.text]), [['meins', 'geheim meins']], 'andere sehen genau diesen Beitrag');
+    assert.ok(![owner, three, v].some((p) => JSON.stringify(p.res.got).includes('noch')), 'vom Rest erfährt niemand');
+    send(b, owner, { op: 'reveal', ids: ['noch', 'fremd'] });
+    send(b, v, { op: 'reveal', ids: ['noch', 'fremd'] });
+    assert.deepStrictEqual(['noch', 'fremd'].map((id) => b.elements.get(id).priv), ['2', '3'], 'auch der Besitzer deckt Fremdes nicht einzeln auf');
+    send(b, two, { op: 'patch', id: 'meins', set: { text: 'weiter' } });
+    assert.ok(!b.elements.get('meins').priv, 'Aufgedecktes bleibt beim Weiterschreiben offen');
+    // Verborgenes Ende des Tippverlaufs: Zwischentext ist nicht mehr abrufbar
+    const again = make(), type = (i, opId) => ({ op: 'ttext', id: 'noch', field: 'text', ops: [{ p: 0, i }], base: again.b.opSeq, opId });
+    const start = again.b.opSeq;
+    send(again.b, again.two, type('Zwischentext', 'k1'));
+    send(again.b, again.two, { op: 'ttext', id: 'noch', field: 'text', ops: [{ p: 0, d: 12 }], base: again.b.opSeq, opId: 'k2' });
+    send(again.b, again.two, { op: 'reveal', ids: ['noch'] });
+    again.three.res.got = [];
+    const raw = [];
+    again.three.res.push = (msg) => raw.push(msg);
+    send(again.b, again.three, { op: 'tsync', id: 'noch', field: 'text', base: start });
+    assert.ok(raw.length && !JSON.stringify(raw).includes('Zwischentext'), 'der Tippverlauf bleibt verborgen');
+    const locked = make({ moderation: { active: true, facilitators: ['1'], editLock: true } });
+    send(locked.b, locked.two, { op: 'reveal', ids: ['meins'] });
+    assert.strictEqual(locked.b.elements.get('meins').priv, '2', 'nicht während einer Bearbeitungssperre');
+    const anon = make();
+    anon.b.elements.set('ohne', note('ohne', { priv: '2', privName: '', anon: true }));
+    send(anon.b, anon.two, { op: 'reveal', ids: ['ohne'] });
+    assert.ok(anon.b.elements.get('ohne').anon && !JSON.stringify(anon.three.res.got).includes('P2'), 'anonym bleibt anonym');
+  }
+
+  /* ---- Tabelle: gleichzeitige Umbauten und Eingaben treffen die gemeinten Zeilen ---- */
+  {
+    const TableOps = require('../public/js/table-ops.js');
+    const fresh = (rows = ['a', 'b', 'c', 'd']) => {
+      const b = board([{ id: 't', type: 'table', x: 0, y: 0, w: 100, h: 90, rows: rows.length, cols: 1, cells: rows.map((r) => [r]), z: 1 }]);
+      return { b, one: person(b, 2, 'editor'), two: person(b, 3, 'editor'), rows: () => b.elements.get('t').cells.map((r) => r[0]).join('|') };
+    };
+    const change = (action, at, count, sb, opId) => ({ op: 'tstruct', id: 't', action, at, count, sb, opId });
+    {
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      send(b, one, change('insertRows', 0, 1, sb, 'e1'));
+      const r = send(b, two, change('deleteRows', 1, 1, sb, 'z1'));
+      assert.strictEqual(rows(), '|a|c|d', 'gelöscht wird die gemeinte Zeile, nicht die an ihre Stelle gerückte');
+      assert.deepStrictEqual([r.revert[0].el.cells.length, r.revert[0].missed.map((s) => [s.action, s.at])], [4, [['insertRows', 0]]], 'die Antwort nennt den fremden Umbau');
+      assert.strictEqual(one.res.got.at(-1).at, 2, 'andere erfahren die wirkliche Stelle');
+    }
+    {
+      // Sehr viele Umbauten in einem Paket: Der Aufwand wächst nicht mit dem Quadrat, und das Board bleibt bedienbar
+      const { b, one, two } = fresh(), sb = b.opSeq;
+      send(b, one, change('insertRows', 0, 1, sb, 'e1'));
+      const from = process.cpuUsage().user, r = send(b, two, ...Array.from({ length: 80000 }, (_, i) => change(i % 2 ? 'deleteRows' : 'insertRows', 0, 1, sb, `v${i}`)));
+      assert.ok((process.cpuUsage().user - from) / 1e6 < 15, `80.000 Umbauten in ${((process.cpuUsage().user - from) / 1e6).toFixed(1)} s`);
+      assert.strictEqual(r.blocked, 'tooMany', 'was über die Grenze geht, bleibt aus');
+    }
+    {
+      // Viele abgelehnte und fremde Umbauten im Vermerk zählen zum Aufwand
+      const log = Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, by: i % 2 ? 'ich' : 'andere', sb: 0, s: { axis: 0, gone: Array.from({ length: 30 }, (_, k) => k) }, own: { axis: 0, gone: Array.from({ length: 30 }, (_, k) => k) } })), spent = { n: 0 };
+      TableOps.unknownTo(log, 'ich', 0, 0, spent);
+      assert.ok(spent.n >= 20 * 30 * 30, `Aufwand ${spent.n}`);
+    }
+    {
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      send(b, one, change('insertRows', 2, 1, sb, 'e1'));
+      send(b, two, change('deleteRows', 1, 2, sb, 'z1'));
+      assert.strictEqual(rows(), 'a||d', 'mitten darin steht Neues: Es bleibt');
+      const at = b.opSeq;
+      send(b, one, change('deleteRows', 0, 1, at, 'e2'));
+      const r = send(b, two, change('deleteRows', 0, 1, at, 'z2'), { op: 'tpatch', id: 't', cells: [[1, 0, 'D!']], sb: at, opId: 'z3' });
+      assert.deepStrictEqual([rows(), r.undone], ['|D!', undefined], 'schon gelöscht: nicht noch die nächste Zeile, und Folgendes trifft die richtige');
+      send(b, one, change('deleteRows', 0, 1, undefined, 'e3'));
+      assert.strictEqual(rows(), 'D!', 'ohne Angabe zum Stand wie bisher');
+    }
+    {
+      // Eigener Umbau und danach eine Zelle, dazwischen kam ein fremder
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      send(b, one, change('insertRows', 1, 1, sb, 'e1'));
+      send(b, two, change('insertRows', 0, 1, sb, 'z1'), { op: 'tpatch', id: 't', cells: [[1, 0, 'A']], sb, opId: 'z2' });
+      assert.strictEqual(rows(), '|A||b|c|d');
+    }
+    {
+      const { b, one, two, rows } = fresh();
+      const type = (who, base, i, opId, r = 0) => ({ op: 'ttext', id: 't', cell: [r, 0], ops: [{ p: 0, i }], base, opId });
+      const r = send(b, one, type(one, b.opSeq, 'X', 'k1'), change('insertRows', 0, 1, b.opSeq, 'e1'));
+      assert.deepStrictEqual([rows(), r.revert?.[0].el.cells[1][0]], ['|Xa|b|c|d', 'Xa'], 'Eingabe und Umbau in einem Paket: Auch der Absender erfährt den Stand');
+      send(b, one, type(one, b.opSeq, 'X', 'k1', 1));
+      assert.strictEqual(rows(), '|Xa|b|c|d', 'dieselbe Eingabe zählt auch nach dem Umzug nur einmal');
+      send(b, two, { op: 'tpatch', id: 't', cells: [[1, 0, 'ganz neu']], sb: b.opSeq, opId: 'z1' });
+      assert.strictEqual(rows(), '|ganz neu|b|c|d');
+    }
+    {
+      // Der Absender erfährt im Live-Stream, ab wo sein Paket enthalten ist, und nur er: Kennungen verrieten sonst, welche Beiträge zusammengehören
+      const { b, one, two } = fresh(), raw = { one: [], two: [] };
+      one.res.push = (m) => raw.one.push(m);
+      two.res.push = (m) => raw.two.push(m);
+      const r = send(b, { ...one, packet: 'paket-1' }, change('insertRows', 1, 1, b.opSeq, 'e1'));
+      assert.deepStrictEqual([raw.one.filter((m) => m.type === 'took'), raw.two.map((m) => m.type), JSON.stringify(raw.two).includes('paket-1')], [[{ type: 'took', seq: r.seq, packet: 'paket-1' }], ['ops'], false]);
+      assert.deepStrictEqual([boards.tookOf(b, one.user.clientId), boards.tookOf(b, two.user.clientId)], [['paket-1'], []], 'auch in der Begrüßung nur das Eigene');
+      for (let i = 0; i < 20; i++) send(b, { ...one, packet: `p${i}` }, { op: 'tpatch', id: 't', cells: [[0, 0, String(i)]], sb: b.opSeq, opId: `o${i}` });
+      assert.strictEqual(boards.tookOf(b, one.user.clientId).length, 5);
+      // Etwas abgelehnt: Bis zur Antwort bleibt es offen
+      raw.one = [];
+      send(b, { ...one, packet: 'paket-2' }, change('deleteRows', 0, 5, b.opSeq, 'e9'));
+      assert.ok(raw.one.some((m) => m.type === 'took' && !m.packet) && !boards.tookOf(b, one.user.clientId).includes('paket-2'));
+    }
+    {
+      // Abgelehnte Umbauten in Mengen: Danach bleibt jede Änderung schnell, und vermerkt wird nur Geprüftes
+      const { b, one, two, rows } = fresh(), from = b.opSeq, junk = 'x'.repeat(5000);
+      for (let i = 0; i < 60; i++) send(b, one, { ...change(i % 2 ? 'deleteRows' : 'deleteCols', 0, 200, from, `v${i}`), at: i % 3 ? 0 : junk, gone: i % 5 ? undefined : Array.from({ length: 5000 }, (_, k) => (k % 2 ? 2 * k : junk)) });
+      assert.strictEqual(rows(), 'a|b|c|d');
+      const log = JSON.stringify([...b.structLog.values()]);
+      assert.ok(!log.includes('xxx') && log.length < 100000, `Verzeichnis: ${log.length} Zeichen`);
+      const t0 = performance.now();
+      for (let i = 0; i < 50; i++) send(b, one, { op: 'tpatch', id: 't', cells: [[0, 0, String(i)]], sb: b.opSeq, opId: `s${i}` });
+      const each = (performance.now() - t0) / 50;
+      assert.ok(each < 40, `${each} ms je Zelländerung nach abgelehnten Umbauten`);
+      // Sehr viele auf einmal: Ab der Grenze wird nicht mehr gerechnet
+      const t1 = performance.now(), r = send(b, two, ...Array.from({ length: 5000 }, (_, i) => change('deleteRows', 0, 200, from, `w${i}`)));
+      assert.ok(performance.now() - t1 < 4000 && r.undone.length === 5000, `${performance.now() - t1} ms für 5000 abgelehnte Umbauten`);
+    }
+    {
+      // Private Tabelle: Das andere Fenster derselben Person erfährt den Umbau, sonst niemand. Je Paket nur einmal, auch wenn mehreres geschieht.
+      const { b, one, two } = fresh(), raw = { mine: [], other: [] }, t = b.elements.get('t');
+      b.elements.set('t', { ...t, priv: one.uid, privName: 'x' });
+      const window2 = person(b, one.uid, 'editor');
+      boards.rooms.get(b.id).delete(window2.user.clientId);
+      window2.user = { ...window2.user, clientId: 'fenster2' };
+      boards.rooms.get(b.id).set('fenster2', window2).set(one.user.clientId, one);
+      window2.res.push = (m) => raw.mine.push(m);
+      two.res.push = (m) => raw.other.push(m);
+      send(b, one, change('insertRows', 1, 1, b.opSeq, 'e1'), { op: 'tpatch', id: 't', cells: [[1, 0, 'neu']], sb: b.opSeq, opId: 'e2' });
+      const got = raw.mine.flatMap((m) => m.ops || []).filter((o) => o.structs);
+      assert.deepStrictEqual(got.map((o) => o.structs), [[{ action: 'insertRows', at: 1, count: 1 }]]);
+      assert.ok(!/structs|neu/.test(JSON.stringify(raw.other)), JSON.stringify(raw.other));
+      assert.deepStrictEqual([boards.structsSince(b, one.uid, 'editor', 'fenster2').structs.length, boards.structsSince(b, two.uid, 'editor', two.user.clientId).structs.length], [1, 0]);
+    }
+    {
+      // Gelöscht und zurückgeholt: Was sich auf den alten Stand bezieht, trifft keine Zelle mehr. Wer es selbst tat, arbeitet weiter.
+      const { b, one, two, rows } = fresh(), back = b.elements.get('t'), sb = b.opSeq;
+      send(b, one, { op: 'delete', id: 't' });
+      send(b, one, { op: 'upsert', el: { ...back, cells: [...back.cells].reverse() } });
+      const cell = (text, opId) => ({ op: 'tpatch', id: 't', cells: [[0, 0, text]], sb, opId });
+      assert.strictEqual(send(b, two, cell('FALSCH', 'z1')).blocked, 'tableChanged');
+      assert.ok(!send(b, one, cell('richtig', 'e1')).blocked);
+      assert.strictEqual(rows(), 'richtig|c|b|a');
+    }
+    {
+      // Ganzer Stand und danach ein Umbau in einem Paket: Andere erfahren beide
+      const { b, one, two, rows } = fresh(), t = b.elements.get('t'), next = TableOps.applyStruct(t, { action: 'deleteRows', at: 0, count: 1 });
+      const whole = (n, sb) => ({ op: 'patch', id: 't', set: { rows: n.rows, cells: n.cells, h: n.h, rowH: n.rowH, colW: n.colW, styles: n.styles }, unset: [], sb });
+      send(b, one, whole(next, b.opSeq), change('insertRows', 1, 1, b.opSeq, 'e1'), { op: 'tpatch', id: 't', cells: [[1, 0, 'neu']], sb: b.opSeq, opId: 'e2' });
+      assert.deepStrictEqual([rows(), two.res.got.at(-1).structs], ['b|neu|c|d', [{ action: 'deleteRows', at: 0, count: 1 }, { action: 'insertRows', at: 1, count: 1 }]]);
+      // Kein einzelner Umbau: Andere erfahren, dass sich die Stellen nicht umrechnen lassen
+      send(b, one, whole({ ...next, rows: 2, cells: [['x'], ['y']] }, b.opSeq));
+      assert.deepStrictEqual(two.res.got.at(-1).structs, [{ whole: true }]);
+      // Andere haben inzwischen umgebaut: Der ganze Stand gilt nicht, und was im selben Paket auf ihm aufbaut, ebenso wenig
+      const old = b.opSeq;
+      send(b, two, change('insertRows', 0, 1, old, 'z1'), { op: 'tpatch', id: 't', cells: [[0, 0, 'fremd']], sb: old, opId: 'z2' });
+      const r = send(b, one, whole(next, old), { op: 'tpatch', id: 't', cells: [[1, 0, 'falsch']], sb: old, opId: 'e3' });
+      assert.deepStrictEqual([rows(), r.blocked], ['fremd|x|y', 'tableChanged']);
+      send(b, one, { op: 'tpatch', id: 't', cells: [[1, 0, 'richtig']], sb: b.opSeq, opId: 'e4' });
+      assert.strictEqual(rows(), 'fremd|richtig|y', 'mit dem neuen Stand geht es weiter');
+    }
+    {
+      // Die alte Stelle einer Eingabe gibt es nach einem Umbau nicht mehr: Das ist keine Ablehnung, die Zelle ist gewandert
+      const { b, one, two } = fresh(), raw = [], base = b.opSeq;
+      two.res.push = (m) => raw.push(m);
+      send(b, one, change('deleteRows', 0, 2, base, 'e1'));
+      send(b, two, { op: 'ttext', id: 't', cell: [3, 0], ops: [{ p: 0, i: 'X' }], base, opId: 'k1' });
+      assert.ok(!raw.some((m) => m.refused), JSON.stringify(raw));
+    }
+    // Zwei Umbauten desselben Standes führen in jeder Reihenfolge zur selben Tabelle
+    let seed = 7;
+    const rnd = (k) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) % k;
+    const some = () => {
+      const count = 1 + rnd(3), del = rnd(2);
+      return { action: (del ? 'delete' : 'insert') + (rnd(4) ? 'Rows' : 'Cols'), at: rnd(del ? 6 - count : 6), count };
+    };
+    const play = (g, list, mark) => list.reduce((at, s) => {
+      const out = at.map((l) => l.slice()), line = out[s.action.endsWith('Rows') ? 0 : 1];
+      line.splice(s.at, ...(s.action.startsWith('delete') ? [s.count] : [0, ...Array(s.count).fill(mark)]));
+      return out;
+    }, g);
+    for (let i = 0; i < 20000; i++) {
+      const f = some(), s = some(), [f2, s2] = TableOps.cross(TableOps.lines(f), TableOps.lines(s)), start = [[0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5]];
+      assert.deepStrictEqual(play(play(start, [f], 'f'), TableOps.structs(s2), 's'), play(play(start, [s], 's'), TableOps.structs(f2), 'f'), JSON.stringify([f, s]));
+    }
+  }
+
   /* ---- Einbettung: nur Sichtbares einer Tabelle, nur geprüfte Adressen und Bilder ---- */
   {
     const embeds = require('../lib/embeds');
@@ -1429,7 +1625,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Jede Operation, die es im Code gibt, ist entweder bewusst erlaubt oder gesperrt. Unbekanntes ist gesperrt.
     const known = ['../lib/boards.js', '../lib/retro.js'].flatMap((f) => [...require('fs').readFileSync(require.resolve(f), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => m[1]));
     assert.ok(known.length > 20 && known.includes('picker') && known.includes('upsert'));
-    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels', 'scales'];
+    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels', 'scales', 'reveal'];
     const free = ['upsert', 'delete', 'tpatch', 'tstruct', 'rename', 'startView', 'background', 'clearReactions', 'cardFields', 'layers', 'timer', 'voting', 'spotlight', 'incognito'];
     assert.deepStrictEqual(known.filter((k) => !named.includes(k) && !free.includes(k)), [], 'neue Operation: hier einordnen, ob sie im Inkognito-Modus Namen zeigt');
     assert.ok(free.every((k) => boards.INCOGNITO_OPS.has(k)) && named.every((k) => k === 'moderation' || !boards.INCOGNITO_OPS.has(k)));
@@ -2405,6 +2601,146 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     for (const e of [...tm.pending.values()]) tm.forget(e.boardId, e.id);
   }
 
+  /* ---- Zuständigkeit: gesammelt wird nur, was unterm Strich dazukam, nie ohne Namen ---- */
+  {
+    const as = require('../lib/assignments'), due = require('../lib/due-reminders');
+    const b = board([card('z1'), card('z2')]), ed = person(b, 2, 'editor');
+    const at = () => as.pending.get(`${b.id}|2`), net = () => [...(at()?.items || [])].flatMap(([el, m]) => [...m].filter(([, x]) => x.add.length).map(([k]) => `${el}:${k}`)).join();
+    send(b, ed, { op: 'patch', id: 'z1', set: { x: 5, title: 'neu' } });
+    assert.ok(!at(), 'anderes meldet nichts');
+    send(b, ed, { op: 'patch', id: 'z1', set: { assignee: 'Bea', assigneeId: '7' } }, { op: 'patch', id: 'z2', set: { assignee: 'cem' } });
+    assert.strictEqual(net(), 'z1:i7,z2:ncem');
+    send(b, ed, { op: 'patch', id: 'z1', set: { assignee: '' }, unset: ['assigneeId'] });
+    assert.strictEqual(net(), 'z2:ncem', 'wieder ausgetragen');
+    // Neue Karte zählt, eine zurückgeholte nicht
+    send(b, ed, { op: 'upsert', el: { ...card('z3'), assignee: 'Dana' } });
+    assert.strictEqual(net(), 'z2:ncem,z3:ndana');
+    as.reset();
+    const back = b.elements.get('z3');
+    send(b, ed, { op: 'delete', id: 'z3' });
+    send(b, ed, { op: 'upsert', el: back });
+    assert.ok(b.elements.has('z3') && !at(), 'Rückgängig meldet nichts');
+    b.session.incognito = { active: true };
+    send(b, ed, { op: 'patch', id: 'z1', set: { assignee: 'Bea' } });
+    b.session.incognito = null;
+    assert.ok(!at(), 'ohne Namen keine Meldung');
+    // Tabellen: eigene Zeilen je Person, stumme Spalten und Kopfzeile zählen nicht
+    const t = { id: 't', type: 'table', rows: 3, cols: 3, header: true, colDefs: [null, { t: 'person' }, { t: 'person', mute: true }], cells: [['A', 'Kopf', 'x'], ['eins', 'Bea', 'Cem'], ['zwei', ' bea ', '']] };
+    assert.deepStrictEqual([...as.entries(t)], [['nbea', ['eins', 'zwei']]]);
+    assert.deepStrictEqual([...as.entries({ ...t, header: false })].length, 2);
+    as.reset();
+    const news = (from, to) => {
+      as.note('bx', from, to, '9');
+      const g = [...(as.pending.get('bx|9')?.items.get('t') || [])].map(([k, x]) => [k, x]).find(([k]) => k === 'nbea')?.[1];
+      return g ? as.standing(g, as.tasksFor(to, 'nbea')).join() : null;
+    };
+    const clear = as.reset;
+    const people = (cells, defs = t.colDefs) => ({ ...t, rows: cells.length, cells, colDefs: defs }), head = ['A', 'Kopf', 'x'];
+    const none = people([head, ['', '', ''], ['zwei', '', '']]), first = people([head, ['', 'Bea', ''], ['zwei', '', '']]), titled = people([head, ['Angebot', 'Bea', ''], ['zwei', '', '']]);
+    news(none, first);
+    assert.strictEqual(news(first, titled), 'Angebot', 'erst die Person, dann der Text');
+    assert.strictEqual(news(titled, people([head, ['Angebot', '', ''], ['zwei', '', '']])), '', 'wieder ausgetragen, obwohl die Zeile umbenannt wurde');
+    clear();
+    assert.strictEqual(news(titled, people([head, ['Angebot 2', 'Bea', ''], ['zwei', '', '']])), null, 'Umbenennen ist keine neue Aufgabe');
+    assert.strictEqual(news(titled, people([head, ['Angebot', '', ''], ['zwei', 'Bea', '']])), 'zwei', 'in eine andere Zeile umgesetzt');
+    clear();
+    assert.strictEqual(news(titled, people([head, ['zwei', '', ''], ['Angebot', 'Bea', '']])), null, 'umsortiert');
+    const less = people([head, ['zwei', '', '']]);
+    assert.strictEqual(news(titled, less), null);
+    assert.strictEqual(news(less, titled), null, 'Zeile gelöscht und zurückgeholt');
+    clear();
+    assert.strictEqual(news(less, titled), 'Angebot', 'Gegenprobe: neue Zeile');
+    clear();
+    for (const defs of [[null, { t: 'person', mute: true }, { t: 'person', mute: true }], [null, null, { t: 'person', mute: true }]]) assert.strictEqual(news(people(titled.cells, defs), titled), null, 'Spalte umgestellt');
+    clear();
+    // Gleich benannte und leere Zeilen sind verschiedene Aufgaben, auch nach dem Senden (hier: clear ohne das Vergessen der Austragungen)
+    const wide = (...rows) => ({ ...t, rows: rows.length + 1, cols: 4, colDefs: [null, { t: 'person' }, null, { t: 'date' }], cells: [['Projekt', 'Wer', 'Was', 'Bis'], ...rows] });
+    const sent = () => {
+      clearTimeout(as.pending.get('bx|9')?.timer);
+      as.pending.clear();
+    };
+    const [w0, w1, w2, w12] = [['', ''], ['Bea', ''], ['', 'Bea'], ['Bea', 'Bea']].map(([p, q]) => wide(['Umbau', p, 'Dach', ''], ['Umbau', q, 'Keller', '']));
+    assert.strictEqual(news(w0, w1), 'Umbau');
+    sent();
+    assert.strictEqual(news(w1, w12), 'Umbau', 'zweite Zeile gleichen Namens');
+    clear();
+    news(w1, w0);
+    assert.strictEqual(news(w0, w2), 'Umbau', 'in der einen aus-, in der anderen eingetragen');
+    clear();
+    news(w1, w12);
+    assert.strictEqual(news(w12, w2), 'Umbau', 'erst ein-, dann aus der anderen ausgetragen');
+    clear();
+    news(w1, w0);
+    assert.strictEqual(news(w0, w1), null, 'dieselbe Zeile zurück');
+    news(w1, w0);
+    assert.strictEqual(news(w0, w1), null, 'und noch einmal');
+    clear();
+    const [e0, e1, e2] = [['', ''], ['Bea', ''], ['Bea', 'Bea']].map(([p, q]) => wide(['', p, '', ''], ['', q, '', '']));
+    news(e0, e1);
+    sent();
+    assert.strictEqual(news(e1, e2), '', 'die nächste leere Zeile zählt wieder');
+    clear();
+    const old = (p, q, title) => wide(['alt', p, '', ''], [title, q, '', '']);
+    news(old('Bea', '', ''), old('Bea', 'Bea', ''));
+    news(old('Bea', 'Bea', ''), old('', 'Bea', ''));
+    assert.strictEqual(news(old('', 'Bea', ''), old('', 'Bea', 'Neue Aufgabe')), 'Neue Aufgabe', 'Austragen der alten Zeile lässt den wartenden Hinweis stehen');
+    clear();
+    // Alte Zeile ausgetragen und mit Rückgängig zurück, während die Meldung zur neuen noch aussteht
+    news(old('Bea', '', 'neu'), old('Bea', 'Bea', 'neu'));
+    news(old('Bea', 'Bea', 'neu'), old('', 'Bea', 'neu'));
+    assert.strictEqual(news(old('', 'Bea', 'neu'), old('Bea', 'Bea', 'neu')), 'neu', 'nur die neue Zeile');
+    clear();
+    // Neue Zeile erst nach dem Eintragen benannt, dazu in der alten etwas anderes geändert oder links eine Spalte eingefügt
+    news(old('Bea', '', ''), old('Bea', 'Bea', ''));
+    news(old('Bea', 'Bea', ''), old('Bea', 'Bea', 'Neue Aufgabe'));
+    const other = wide(['alt', 'Bea', 'erledigt', ''], ['Neue Aufgabe', 'Bea', '', '']);
+    assert.strictEqual(news(old('Bea', 'Bea', 'Neue Aufgabe'), other), 'Neue Aufgabe', 'nicht die alte, nur geänderte Zeile');
+    assert.strictEqual(news(other, { ...other, cols: 5, colDefs: [null, ...other.colDefs], cells: other.cells.map((row) => ['', ...row]) }), 'Neue Aufgabe', 'auch mit einer Spalte mehr');
+    clear();
+    // Umgehängt auf eine Zeile, die danach wie die alte heißt: Der Hinweis bleibt, ob die alte ausgetragen oder gelöscht wird
+    for (const [left, done] of [[old('', 'Bea', ''), wide(['alt', '', '', ''], ['alt', 'Bea', 'Neues', ''])], [wide(['', 'Bea', '', '']), wide(['alt', 'Bea', 'Neues', ''])]]) {
+      clear();
+      news(old('Bea', '', ''), old('Bea', 'Bea', ''));
+      news(old('Bea', 'Bea', ''), left);
+      assert.strictEqual(news(left, done), 'alt', 'gleichnamige neue Zeile');
+    }
+    clear();
+    // Viele Personen in langen Zeilen: Der Inhalt einer Zeile wird je Stand nur einmal gerechnet
+    const crowd = (n) => ({ ...t, rows: 200, cols: 50, header: false, colDefs: [null, null, null, null, ...Array(46).fill({ t: 'person' })], cells: Array.from({ length: 200 }, (_, r) => [...Array.from({ length: 4 }, (_, c) => `${r}-${c}`.padEnd(9900, 'x')), ...Array.from({ length: 46 }, (_, c) => `P${n}-${c}`)]) });
+    const [c1, c2] = [crowd(1), crowd(2)], t0 = process.cpuUsage(), spent = () => process.cpuUsage(t0).user / 1000; // Rechenzeit: Andere Last zählt nicht
+    as.note('bx', c1, c2, '9');
+    assert.ok(spent() < 400, `${spent()} ms für 9200 neue Zuständigkeiten`);
+    clear();
+    // Was vermerkt bleibt, ist begrenzt und enthält keine Inhalte
+    const long = (n) => wide(...Array.from({ length: 200 }, (_, i) => [`Zeile ${i}`, n < 0 ? '' : `${n}-${i} ` + 'x'.repeat(n % 2 ? 9000 : 100), '', '']));
+    for (let n = 0; n < 60; n++) {
+      news(long(-1), long(n));
+      sent();
+      news(long(n), long(-1));
+    }
+    const kept = as.removed.get('bx');
+    assert.ok(kept.size === 5000 && [...kept.keys()].every((k) => k.length === 22), `Vermerke: ${kept.size}`);
+    for (const x of kept.values()) x.at -= 25 * 3600000;
+    news(w1, w0);
+    assert.strictEqual(as.removed.get('bx').size, 1, 'Abgelaufenes ist fort');
+    clear();
+    // Eine Karte ohne weitere Angaben: gelöscht, im privaten Modus zurückgeholt, aufgedeckt
+    b.elements.set('z4', { ...card('z4'), assignee: 'Bea' });
+    const plain = b.elements.get('z4');
+    send(b, ed, { op: 'delete', id: 'z4' });
+    as.note(b.id, { ...plain, priv: '2' }, plain, '2');
+    assert.ok(!at(), 'zurückgeholt und aufgedeckt');
+    clear();
+    // Gleicher Name bei zweien: Niemand ist gemeint
+    const find = as.resolver([{ id: '1', displayName: 'Bea' }, { id: '2', displayName: 'bea ' }, { id: '3', displayName: 'Cem' }]);
+    assert.deepStrictEqual([find('nbea'), find('ncem'), find('i2'), find('i9')], [null, '3', '2', null]);
+    const dt = { ...t, colDefs: [null, { t: 'person' }, { t: 'date', due: true }], cells: [['A', 'B', 'C'], ['eins', 'Bea', '2027-01-02'], ['zwei', 'Bea', 'irgendwann']] };
+    assert.deepStrictEqual(due.dueIn(dt, '2027-01-01', '2027-01-08').map((x) => [x.due, x.label, x.who]), [['2027-01-02', 'eins', ['nbea']]]);
+    assert.strictEqual(due.dueIn({ ...dt, colDefs: [null, { t: 'person' }, { t: 'date' }] }, '2027-01-01', '2027-01-08').length, 0, 'nur eingeschaltete Spalten');
+    assert.strictEqual(due.dueIn({ ...dt, colDefs: [null, { t: 'person', mute: true }, { t: 'date', due: true }] }, '2027-01-01', '2027-01-08').length, 1, 'der Hinweis beim Eintragen ist davon unabhängig');
+    assert.strictEqual(due.dueIn({ ...card('k'), due: '2026-12-32', assignee: 'Bea' }, '2026-12-30', '2027-01-06').length, 0, 'kein Datum');
+  }
+
   /* ---- Einzelne holen und Weggang merken ---- */
   {
     const b = board([]);
@@ -2981,7 +3317,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
         retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index', 'from'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
-        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
+        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], reveal: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size', 'gone'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
       for (const [op, keys] of Object.entries(STATE)) {
         for (const k of keys) {
@@ -3255,12 +3591,17 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const { TextLog, docKey } = require('../lib/text-log');
       const log = new TextLog(5), of = (id, cell) => (cell ? docKey(id, null, cell) : docKey(id, 'text'));
       log.drop('x', 10);
-      log.drop('t', 11, true);
+      log.moveCells('t', 11, () => null);
       assert.deepStrictEqual([['a'], ['x'], ['t', [0, 0]], ['t'], ['a', [0, 0]]].map((k) => log.known(of(...k), 7)), [true, false, false, true, true]);
       log.add(of('x'), [{ p: 0, i: 'neu' }], 12);
       assert.ok(!log.known(of('x'), 9) && log.known(of('x'), 10) && log.known(of('t', [0, 0]), 11));
       for (let i = 0; i < 2100; i++) log.drop(`g${i}`, 20 + i);
       assert.ok(log.gone.size === 2000 && !log.known(of('a'), 7) && log.known(of('a'), 1000), 'begrenzt, und nur sehr alte Stände entfallen');
+      // Umgezogene Zellen: Der alte Stand gilt nicht mehr, aber was schon ausgeführt ist, bleibt bekannt
+      log.add(of('t', [0, 0]), [{ p: 0, i: 'x' }], 3000, 'k1', '1');
+      log.add(of('t', [1, 0]), [{ p: 0, i: 'y' }], 3001, 'k2', '1');
+      log.moveCells('t', 3002, (r, c) => (r ? [r + 1, c] : null));
+      assert.deepStrictEqual([log.seen(of('t', [2, 0]), 'k2', '1'), log.seen(of('t', [1, 0]), 'k2', '1'), log.seen(of('t', [0, 0]), 'k1', '1'), log.known(of('t', [2, 0]), 3001), log.known(of('t', [2, 0]), 3002)], [true, false, false, false, true]);
     }
     const T = require('../public/js/text-ops.js');
     for (const [from, to, title, want] of [

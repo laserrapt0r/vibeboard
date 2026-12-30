@@ -121,7 +121,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Symbole für IT und Technik:** Kubernetes (der offizielle Symbolsatz, Apache-2.0), Affinity (über 550 Netzwerksymbole von ecceman, gemeinfrei, in neun Stilen), Red Hat (550 IT-Symbole, CC BY 4.0), Cisco (289 Netzwerksymbole, unverändert frei nutzbar), rund 1.700 IT-Symbole aus IBM Carbon (Apache-2.0) für KI und maschinelles Lernen, Cloud, Daten, Sicherheit, Entwicklung, Geräte, Dateien, Finanzen und Bedienelemente, dazu selbst gezeichnete Schaltzeichen nach IEC 60617 und Symbole der Verfahrenstechnik nach ISO 10628 (Pumpen, Behälter, Wärmeübertrager, Armaturen, PLT-Stellen). Elektro- und Verfahrenssymbole behalten ihre gezeichnete Größe, Verbinder docken an ihren Anschlüssen an.
 - **Eigene Formenpakete:** Die Administration importiert Visio-Schablonen (`.vssx`, `.vss`), SVG-Dateien oder ein ZIP-Archiv, zum Beispiel die offiziellen Symbol-Downloads von AWS, Azure oder Google Cloud. vibeboard erkennt deren Aufbau, übernimmt Gruppen und Namen, bereinigt jede Datei auf dem Server und stellt das Paket allen bereit. Eine Vorschau zeigt vor dem Speichern jedes Symbol zum Auswählen und Anpassen und erkennt Dopplungen. vibeboard liefert diese Herstellersymbole nicht mit; für ihre Nutzung gelten die Bedingungen des Herstellers.
 - Schnell arbeiten: Tab beim Tippen legt die nächste Notiz oder Form daneben an, ein Doppelklick hält ein Werkzeug aktiv, und das Formen-Menü zeigt die zuletzt verwendeten Formen. In Vorlagen lassen sich Beschriftungen direkt ändern, Hintergründe bleiben gesperrt; Retro- und Brainstorming-Vorlagen bieten den passenden Ablauf oder Timer an. Eine Karte in eine Kanban-Spalte zu ziehen setzt ihren Status, und ein Frame lässt sich samt Inhalt löschen.
-- Befehlspalette (Strg+K) für Befehle, Einstellungen, Frames, Vorlagen und Board-Inhalte; Format übertragen (Menü „Mehr“ der Kontextleiste, Strg+Alt+C/V).
+- Befehlspalette (Strg+K) für Befehle, Einstellungen, Frames, Vorlagen, Board-Inhalte und andere Boards nach Namen oder Inhalt; Format übertragen (Menü „Mehr“ der Kontextleiste, Strg+Alt+C/V).
 - Formeln in Tabellen: `=SUMME(B2:B5)`, `=B2*C2` und mehr; ein Klick auf eine Zelle fügt den Bezug ein, Σ rechnet die Zellauswahl zusammen.
 - **Am Bildschirmrand anheften:** Gewählte Elemente bleiben beim Bewegen als Miniatur sichtbar, ein Klick springt zum Original. Nur für dich, in diesem Browser
 - **Gliederung:** Frames in Frames erscheinen im Panel „Frames“ als Unterabschnitte, mit Suche, Filter und Mehrfachauswahl
@@ -160,7 +160,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Cursor-Chat:** Mit `/` eine kurze Nachricht direkt am eigenen Mauszeiger zeigen, ohne einen Kommentar anzulegen
 - Teilnehmerliste mit „Folgen“ (der Ansicht einer Person folgen), „Alle zu mir holen“ und „Alle folgen mir“
 - **Privater Modus:** Alle sammeln zunächst verdeckt – neue Inhalte sieht nur, wer sie erstellt hat, bis gemeinsam
-  aufgedeckt wird. Der Server gibt die Inhalte vorher an niemanden sonst heraus.
+  aufgedeckt wird. Der Server gibt die Inhalte vorher an niemanden sonst heraus. Eigene Beiträge lassen sich auch einzeln aufdecken, während der Modus weiterläuft.
 - Fliegende Reaktionen (Emojis) und Laserpointer
 - Automatisches Wiederverbinden; ungesendete Änderungen gehen nicht verloren
 - **Speicherstatus** in der Kopfzeile: „Gespeichert“ erst, wenn alle eigenen Änderungen in der Datenbank angekommen
@@ -303,6 +303,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   - Alle Karten als Liste, gruppiert nach Status, mit Story-Point-Summen.
   - Filter „Offen“, „Mir zugewiesen“, „Überfällig“; ein Klick springt zur Karte.
 - **Meine Aufgaben** auf der Startseite: alle mir zugewiesenen Karten aus allen meinen Boards, nach Fälligkeit sortiert.
+- **Hinweis bei Zuständigkeit und Erinnerung:** Wer auf einer Karte oder in der Personenspalte einer Tabelle eingetragen wird, erfährt es in der Glocke und per E-Mail. Einmal am Tag erinnert vibeboard an bald fällige Karten, zugewiesene Kommentare und Tabellenzeilen; wie lange vorher, steht im Profil.
 - **Mehrere Zuständige:** Bis zu drei Personen je Karte; sie erscheint bei allen unter „Meine Aufgaben“.
 - **Versionsverlauf:**
   - Stände sichern, automatische Versionen alle 30 Minuten während der Bearbeitung.
@@ -850,6 +851,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `cloud_revokes` | App-Kennwörter, die in der Nextcloud noch zu widerrufen sind, verschlüsselt; nach höchstens 7 Tagen entfernt |
 | `unfinished_copies` | Kopien eines Ordners, der gerade dupliziert wird; Übriges legt der nächste Start in den Papierkorb |
 | `announcements`, `announcement_teams`, `announcement_seen` | Ankündigungen der Administration, die Teams, für die sie gelten, und wer sie ausgeblendet hat |
+| `due_told` | An welche fälligen Aufgaben jemand schon erinnert wurde (ohne Inhalte) |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Aufbewahrungen, die erfassten Boards und Kopien dessen, was dort inzwischen gelöscht wurde |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und

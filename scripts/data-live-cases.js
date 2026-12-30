@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, formerOwners, linkedAccounts, laterAnonymous]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, rebuilt, assigned, reminded, formerOwners, linkedAccounts, laterAnonymous]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -503,6 +503,161 @@ async function dueDates({ check, make, db, ownBoard }) {
   for (const [name, step] of HOURLY) if (['Benachrichtigungen', 'Zugriffsanfragen'].includes(name)) await step();
   const left = [...(await db.query(`SELECT element_id AS x FROM notifications WHERE element_id LIKE 'frist%'`)).rows, ...(await db.query('SELECT user_id::text AS x FROM access_requests WHERE board_id = $1', [back.id])).rows].map((r) => r.x).join();
   check(left === `frist89,${asks.uid}`, `Fristen: übrig → ${left}`);
+}
+
+/* ---- Tabellen gemeinsam umbauen, über die echten Aufrufe: Der Absender erfährt im Live-Stream sein Paket, nach dem Entladen gilt Altes nicht mehr ---- */
+async function rebuilt({ check, make, ownBoard }) {
+  const [a, b] = [await make('daten-umbau-a'), await make('daten-umbau-b')];
+  const { id, url } = await ownBoard(a, 'Umbauen', [{ id: 't', type: 'table', x: 0, y: 0, w: 300, h: 200, z: 1, rows: 3, cols: 2, cells: [['a', ''], ['b', ''], ['c', '']] }]);
+  await a.json('POST', `${url}/members`, { email: b.email, role: 'editor', notify: false });
+  const key = () => `umbau${crypto.randomBytes(6).toString('hex')}`;
+  const connect = async (p, client = key()) => {
+    const r = await p.json('GET', `${url}/events?client=${client}&transport=poll`);
+    return { p, client, channel: r.channel, hello: r.messages.find((m) => m.type === 'hello') };
+  };
+  const read = async (c) => (await c.p.json('GET', `${url}/poll?client=${c.client}&channel=${c.channel}`)).messages;
+  const post = (c, packet, ...ops) => c.p.json('POST', `${url}/ops`, { clientId: c.client, packet, ops });
+  const insert = (at, sb, opId) => ({ op: 'tstruct', id: 't', action: 'insertRows', at, count: 1, sb, opId });
+  const one = await connect(a), two = await connect(b), packet = key();
+  const r = await post(one, packet, insert(1, one.hello.seq, 'u1'));
+  const [mine, theirs] = [await read(one), await read(two)];
+  check(mine.some((m) => m.type === 'took' && m.packet === packet && m.seq === r.seq), `Umbau: Der Absender erfährt sein Paket nicht → ${JSON.stringify(mine)}`);
+  check(theirs.some((m) => m.ops?.some((o) => o.op === 'tstruct')) && !JSON.stringify(theirs).includes(packet), `Umbau: andere → ${JSON.stringify(theirs)}`);
+  const again = (await connect(a, one.client)).hello;
+  check(again.took.join() === packet && again.structs[0]?.id === 't' && again.structs[0].list[0].own === 'u1' && again.structFrom > 0, `Umbau: Begrüßung → ${JSON.stringify([again.took, again.structs, again.structFrom])}`);
+  // Fällt ein Teil des Pakets schon vor dem Übernehmen weg, gilt es nicht als übernommen
+  const part = key(), third = await connect(a);
+  await post(third, part, insert(1, third.hello.seq, 'u2'), { op: 'patch', id: 'gibtEsNicht', set: { x: 1 }, unset: [] });
+  const half = await read(third);
+  check(half.some((m) => m.type === 'took') && !JSON.stringify(half).includes(part), `Umbau: unvollständiges Paket → ${JSON.stringify(half)}`);
+  // Neu geladen (hier über den Papierkorb): Eine Zelländerung von davor trifft keine Zelle
+  const before = two.hello.seq;
+  await a.json('DELETE', url);
+  await a.json('POST', `/api/trash/${id}/restore`);
+  const late = await connect(b), no = await post(late, key(), { op: 'tpatch', id: 't', cells: [[1, 1, 'FALSCH']], sb: before, opId: 'u3' });
+  const text = JSON.stringify((await connect(a)).hello.board.elements);
+  check(no.blocked === 'tableChanged' && !text.includes('FALSCH') && late.hello.structFrom > before, `Umbau: nach dem Laden → ${JSON.stringify([no.blocked, late.hello.structFrom, before])}`);
+}
+
+/* ---- Wer als zuständig eingetragen wird, erfährt es; Verborgenes und Abgeschaltetes meldet nichts ---- */
+async function assigned({ check, make, db, ownBoard }) {
+  const lead = await make('daten-zust-chef'), [a, b, out] = [await make('daten-zust-a'), await make('daten-zust-b'), await make('daten-zust-fremd')];
+  const { id, url } = await ownBoard(lead, 'Zuständig', [{ id: 'zu', type: 'frame', x: 5000, y: 0, w: 900, h: 900, title: 'Zu', concealed: true, z: 1 }]);
+  for (const p of [a, b]) await lead.json('POST', `${url}/members`, { email: p.email, role: 'editor', notify: false });
+  // Je Schritt neu verbinden: Zwischen den Schritten wird länger gewartet, als eine Verbindung ohne Abruf besteht
+  const ops = async (...list) => {
+    const client = `daten${crypto.randomBytes(6).toString('hex')}`;
+    await lead.call('GET', `${url}/events?client=${client}&transport=poll`);
+    return lead.json('POST', `${url}/ops`, { clientId: client, ops: list });
+  };
+  const card = (cid, x, set) => ({ op: 'upsert', el: { id: cid, type: 'card', x, y: 10, w: 300, h: 140, z: 1, title: `Karte ${cid}`, ...set } });
+  const who = (p) => ({ assignee: p.name, assigneeId: p.uid });
+  const table = (cells, mute) => ({ op: 'upsert', el: { id: 't1', type: 'table', x: 0, y: 500, w: 400, h: 200, z: 1, rows: 3, cols: 2, header: true, cells, colDefs: [null, { t: 'person', ...(mute ? { mute: true } : {}) }] } });
+  await b.json('PATCH', '/api/auth/me', { notifyTasks: false });
+  await ops(card('k1', 0), card('k2', 400), card('k3', 800, who(out)), card('geheim', 5100), table([['Was', 'Wer'], ['Zeile eins', ''], ['Zeile zwei', '']]));
+  const set = (cid, s) => ({ op: 'patch', id: cid, set: s, unset: [] });
+  await ops(set('k1', who(a)), set('k2', who(a)), set('geheim', { ...who(a), title: 'GEHEIM' }), set('k3', { assignee: b.name, assigneeId: b.uid }));
+  const list = async (p) => (await db.query(`SELECT element_id, excerpt, actor_name FROM notifications WHERE user_id = $1 AND kind = 'assigned' ORDER BY id`, [p.uid])).rows;
+  const came = await until(async () => (await list(a)).length > 0, 30000), first = await list(a);
+  check(came && first.length === 1 && first[0].element_id === 'k1' && first[0].excerpt === 'Karte k1 +1' && first[0].actor_name === lead.name, `Zuständig: gesammelt gemeldet → ${JSON.stringify(first)}`);
+  check(!(await list(b)).length && !(await list(out)).length && !(await list(lead)).length, 'Zuständig: Abgeschaltet, ohne Zugriff und sich selbst');
+  // Eingetragen und wieder ausgetragen: keine Meldung; Tabelle: Name der Person, Zeile als Text
+  await ops(set('k3', { ...who(a) }), table([['Was', 'Wer'], ['Zeile eins', ''], ['Zeile zwei', a.name]]));
+  await ops(set('k3', { assignee: '', assigneeId: '' }));
+  check(await until(async () => (await list(a)).length > 1, 30000), 'Zuständig: Tabelle meldet nichts');
+  const second = (await list(a)).slice(1);
+  check(second.length === 1 && second[0].element_id === 't1' && second[0].excerpt === 'Zeile zwei', `Zuständig: Tabelle → ${JSON.stringify(second)}`);
+  // Gäste lösen auch beim Aufdecken nichts aus
+  const as = require('../lib/assignments');
+  await db.query(`UPDATE users SET role = 'guest' WHERE id = $1`, [out.uid]);
+  as.note(id, null, { id: 'k2', type: 'card', ...who(a) }, out.uid);
+  await as.flush();
+  check((await list(a)).length === 2, 'Zuständig: Gast meldet');
+  // Glocke: Mit dem Element verschwindet die Meldung
+  await ops({ op: 'delete', id: 'k1' });
+  const bell = (await a.json('GET', '/api/notifications')).items.filter((n) => n.kind === 'assigned').map((n) => n.elementId).join();
+  check(bell === 't1', `Zuständig: Glocke nach dem Löschen → ${bell}`);
+}
+
+/* ---- Erinnerung vor Fälligkeit: gesammelt, einmal, nur Sichtbares und Offenes ---- */
+async function reminded({ check, make, db, ownBoard }) {
+  const due = require('../lib/due-reminders');
+  const lead = await make('daten-erin-chef'), [a, b, out] = [await make('daten-erin-a'), await make('daten-erin-b'), await make('daten-erin-fremd')];
+  const now = new Date();
+  now.setHours(9, 0, 0, 0);
+  const day = (n) => due.dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n, 12));
+  const who = (p) => ({ assignee: p.name, assigneeId: p.uid });
+  const card = (id, n, p, set) => ({ id, type: 'card', x: 0, y: 0, w: 300, h: 140, z: 1, title: `Karte ${id}`, due: day(n), ...who(p), ...set });
+  const table = { id: 't1', type: 'table', x: 0, y: 500, w: 400, h: 200, z: 1, rows: 4, cols: 4, header: true, colDefs: [null, { t: 'person' }, { t: 'date', due: true }, { t: 'select', opts: [{ v: 'Offen' }, { v: 'Erledigt' }] }],
+    cells: [['Was', 'Wer', 'Bis', 'Stand'], ['Zeile eins', a.name, day(1), 'Offen'], ['Zeile fertig', a.name, day(1), 'Erledigt'], ['Zeile spät', a.name, day(5), 'Offen']] };
+  const { id } = await ownBoard(lead, 'Erinnern');
+  const put = (el) => db.query('INSERT INTO elements (board_id, id, data) VALUES ($1, $2, $3)', [id, el.id, el]);
+  for (const p of [a, b]) await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'editor')`, [id, p.uid]);
+  for (const el of [{ id: 'zu', type: 'frame', x: 5000, y: 0, w: 900, h: 900, title: 'Zu', concealed: true, z: 1 }, card('heute', 0, a), card('morgen', 1, a), card('gestern', -1, a), card('spaeter', 3, a),
+    card('fertig', 1, a, { status: 'Erledigt' }), card('geheim', 1, a, { x: 5100, y: 100, title: 'GEHEIM' }), card('privat', 1, a, { priv: lead.uid, title: 'GEHEIM' }), card('fuer-b', 1, b), card('fremd', 1, out), table]) await put(el);
+  await b.json('PATCH', '/api/auth/me', { dueDays: null });
+  await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
+  const list = async (p) => (await db.query(`SELECT element_id, excerpt FROM notifications WHERE user_id = $1 AND kind = 'due_soon' ORDER BY id`, [p.uid])).rows;
+  const early = new Date(now);
+  early.setHours(3);
+  await due.run(early);
+  check(!(await list(a)).length, 'Erinnerung: nachts');
+  await due.run(now);
+  const first = await list(a), told = (await db.query('SELECT item FROM due_told WHERE user_id = $1 ORDER BY item COLLATE "C"', [a.uid])).rows.map((r) => r.item);
+  check(first.length === 1 && first[0].element_id === 'heute' && first[0].excerpt === 'Karte heute +2', `Erinnerung: gesammelt → ${JSON.stringify(first)}`);
+  check(told.length === 3 && told[0] === 'heute' && told[1] === 'morgen' && /^t1\|[0-9a-f]{16}$/.test(told[2]), `Erinnerung: Vermerk → ${told}`);
+  check(!(await list(b)).length && !(await list(out)).length, 'Erinnerung: abgeschaltet oder ohne Zugriff');
+  await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
+  await due.run(now);
+  check((await list(a)).length === 1, 'Erinnerung: doppelt');
+  // Anderes Datum und längere Frist: neu
+  await a.json('PATCH', '/api/auth/me', { dueDays: 3 });
+  check((await a.json('GET', '/api/auth/me')).user.dueDays === 3 && (await a.call('PATCH', '/api/auth/me', { dueDays: 5 })).status < 500 && (await a.json('GET', '/api/auth/me')).user.dueDays === 3, 'Erinnerung: Frist im Profil');
+  await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
+  await due.run(now);
+  const later = (await list(a)).slice(1);
+  check(later.length === 1 && later[0].element_id === 'spaeter' && later[0].excerpt === 'Karte spaeter', `Erinnerung: längere Frist → ${JSON.stringify(later)}`);
+  await due.run(now);
+  check((await list(a)).length === 2, 'Erinnerung: zweimal am Tag');
+  // Sehr viele Zeilen: Der Lauf darf niemanden aufhalten, und nach drei Abbrüchen am selben Tag ist Schluss
+  const long = Array.from({ length: 199 }, (_, i) => [`Zeile ${i}`, a.name, day(1)]); // erst morgen: Die Karte auf dem anderen Board steht dann in jedem Fall vorn
+  for (let i = 0; i < 60; i++) await put({ id: 'viel' + i, type: 'table', x: 0, y: 900, w: 400, h: 200, z: 1, rows: 200, cols: 3, header: true, colDefs: [null, { t: 'person' }, { t: 'date', due: true }], cells: [['Was', 'Wer', 'Bis'], ...long] });
+  await db.query(`UPDATE settings SET value = jsonb_build_object('day', $1::text, 'tries', 3) WHERE key = 'due_reminders'`, [day(0)]);
+  await due.run(now);
+  check((await list(a)).length === 2, 'Erinnerung: nach drei Abbrüchen');
+  await db.query(`UPDATE settings SET value = jsonb_build_object('day', $1::text, 'tries', 2) WHERE key = 'due_reminders'`, [day(0)]);
+  let last = Date.now(), stall = 0;
+  const watch = setInterval(() => {
+    stall = Math.max(stall, Date.now() - last);
+    last = Date.now();
+  }, 10);
+  await due.run(now);
+  clearInterval(watch);
+  const other = await ownBoard(b, 'Andere');
+  await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'editor')`, [other.id, a.uid]);
+  await db.query('INSERT INTO elements (board_id, id, data) VALUES ($1, $2, $3)', [other.id, 'dort', card('dort', 0, a)]);
+  await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
+  const notify = require('../lib/notify'), real = notify.dueSoon, mails = [];
+  notify.dueSoon = async (m) => void (String(m.user.id) === String(a.uid) && mails.push(m));
+  // Zwischen Glocke und E-Mail verborgen: Die E-Mail nennt es nicht mehr. Scheitert es bei einer Person, bekommen die übrigen ihre Erinnerung.
+  await b.json('PATCH', '/api/auth/me', { dueDays: 1 });
+  const create = notify.create;
+  notify.create = async (m) => {
+    if (String(m.userIds[0]) === String(b.uid)) throw new Error('Probe');
+    await create(m);
+    if (m.boardId === other.id) await db.query('UPDATE elements SET data = data || $3 WHERE board_id = $1 AND id = $2', [other.id, 'dort', { priv: String(b.uid) }]);
+  };
+  await db.query('DELETE FROM due_told WHERE user_id = $1', [a.uid]);
+  try {
+    await Promise.all([due.run(now), due.run(now)]);
+  } finally {
+    notify.dueSoon = real;
+    notify.create = create;
+  }
+  const names = [...new Set((await db.query(`SELECT board_id FROM notifications WHERE user_id = $1 AND kind = 'due_soon'`, [a.uid])).rows.map((r) => r.board_id))];
+  check(names.length === 2 && mails.length === 1 && mails[0].items.length === 19 && !mails[0].items.some((x) => x.elId === 'dort') && mails[0].total > 5000, `Erinnerung: E-Mail über alle Boards → ${names.length} Boards, ${mails.map((m) => `${m.items.length} von ${m.total}`)}`);
+  await db.query(`DELETE FROM notifications WHERE user_id = $1 AND kind = 'due_soon' AND id NOT IN (SELECT id FROM notifications WHERE user_id = $1 AND kind = 'due_soon' ORDER BY id LIMIT 3)`, [a.uid]);
+  check((await list(a)).length === 3 && stall < 1000, `Erinnerung: viele Zeilen → ${(await list(a)).length} Meldungen, Stillstand ${stall} ms`);
 }
 
 /* ---- Listen: Was bei einer Grenze bleibt, und in welcher Reihenfolge ---- */

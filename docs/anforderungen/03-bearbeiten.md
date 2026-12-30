@@ -112,6 +112,7 @@
   - Geändert in 4.56.11: Fügen andere Zeilen oder Spalten ein oder löschen sie welche, wandern die Zellen in den eigenen Schritten mit. Lässt sich das nicht nachvollziehen, etwa nach einer Unterbrechung oder hinter einem eigenen Umbau, der stehen bleibt, ändert der Schritt keine Zellen, und ein Hinweis erklärt es. Eine Verbindung von Zellen kommt nicht zurück, wenn sie inzwischen Geschriebenes verdecken würde.
   - Geändert in 4.56.11: Hat jemand ein gelöschtes Element schon zurückgeholt, bleibt es, wie es jetzt ist. Was andere inzwischen gesperrt haben, bleibt mit einem Hinweis stehen. Punkte, die andere auf ein neues Element geklebt haben, verschwinden mit ihm und kommen mit ihm wieder. Bei Schlagwörtern, Mitzuständigen und Abhängigkeiten nimmt ein Schritt nur die eigenen Einträge zurück.
   - Geändert in 4.67.0: Rückgängig und Wiederholen ändern Texte schrittweise wie beim Tippen (Notizen, Formen, Texte, Code, Frame-Namen, Linienbeschriftungen, Titel und Beschreibung von Karten, bis zu 100 Tabellenzellen je Schritt). Was andere in diesem Augenblick dazuschreiben oder fett setzen, bleibt auch dann erhalten, wenn es hier noch nicht angekommen ist. Im Ganzen gehen weiter: Formeln, Zellen mit geändertem Format, mehr als 100 Zellen sowie Schritte, vor denen noch eine eigene ganze Änderung am selben Element unbestätigt ist (Anlegen, Umwandeln, Zeilen einfügen). In diesem kurzen Moment zählt der zuletzt gezeigte eigene Stand. `scripts/browser/test-schnelle-schritte.js` prüft schnelle Folgen, auch zufällige.
+  - Geändert in 4.68.0: Eingefügte oder gelöschte Zeilen und Spalten nimmt Rückgängig einzeln zurück, statt die ganze Tabelle zu ersetzen. Was andere im selben Augenblick an der Tabelle ändern, bleibt. Nur wenn ein Schritt Zeilen und Spalten zugleich betrifft, geht er im Ganzen; hat inzwischen jemand die Tabelle umgebaut, wird er nicht übernommen.
 
 ### REQ-EDIT-008 Kontextleiste, Kontextmenü, Suche, Tastenkürzel
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -182,6 +183,7 @@
   - Geändert in 4.15.0: Die Suche kennt Synonyme je Befehl und sucht in Gruppennamen. Export-Formate, Import, Retro-Einträge und „Personen einladen“ sind eigene Befehle, was die Rolle nicht darf, erscheint nicht. Filter und Retro sind auch in schmalen Fenstern zu finden.
   - Geändert in 4.16.0: Die Palette findet auch, was in Menüs oder hinter „Mehr“ liegt: Boardmenü, Moderieren, Importieren und die Einträge für die Auswahl. Untermenüs werden ab zwei Zeichen durchsucht, doppelte Einträge erscheinen einmal.
   - Geändert in 4.56.7: Passen mehr Einträge als gezeigt, sagt das eine Zeile am Ende. Durchsucht wird der ganze Text eines Elements.
+  - Geändert in 4.68.0: Ab zwei Zeichen findet die Palette auch andere Boards nach Namen und Inhalt ([REQ-BOARD-020](08-boards-teilen.md)). Strg+Klick oder Mittelklick öffnet sie in einem neuen Tab. Für Gäste gibt es das nicht.
 
 ### REQ-EDIT-014 Format übertragen
 - **Seit:** 4.9.0 · **Priorität:** Soll · **Status:** umgesetzt

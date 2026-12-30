@@ -2399,6 +2399,12 @@ async function contentSearch(people, ids) {
   const guest = new Person('gast-suche');
   await guest.json('POST', '/api/guest/join', { token, name: 'Suchgast', consent: true });
   check([401, 403].includes((await guest.call('GET', '/api/search?q=zwerg')).status), 'Suche: Gast darf suchen');
+  // Boardnamen (Befehlspalette): dieselben Grenzen, und nur auf Nachfrage
+  const names = async (p, q) => (await p.json('GET', `/api/search?names=1&q=${encodeURIComponent(q)}`)).names;
+  check((await names(viewer, 'stellen FUND')).some((b) => b.id === id && b.name === 'Fundstellen'), 'Suche: Boardname fehlt');
+  for (const p of [stranger, editor, admin]) check(!(await names(p, 'fundstellen')).some((b) => b.id === id), `Suche: ${p.name} findet den Namen ohne Zugriff`);
+  check((await names(viewer, 'f')).length === 0 && !('names' in (await find(viewer, 'fundstellen'))), 'Suche: Namen ungefragt oder bei einem Zeichen');
+  check([401, 403].includes((await guest.call('GET', '/api/search?names=1&q=fundstellen')).status), 'Suche: Gast sucht nach Boardnamen');
   // Verborgener Bereich und private Notiz: sofort, auch bevor gespeichert ist
   const o = await pollClient(owner, url);
   const send = (ops) => owner.json('POST', `${url}/ops`, { clientId: o.client, ops });

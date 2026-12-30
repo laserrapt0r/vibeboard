@@ -195,3 +195,29 @@
   - Es fehlt alles, was die Person heute nicht sehen darf: Verborgenes und Privates anderer nach heutigem und nach damaligem Stand. Kommentare, Reaktionen, Stimmen und Namen von Verfassenden sind nie enthalten.
   - Linien fehlen, sobald ein Ende, ein Knick oder ein Stück davon in einem heute verborgenen Bereich liegt.
   - Welche Felder hinausgehen, steht in einer Positivliste. Unbekannte Felder alter Stände bleiben auf dem Server.
+
+### REQ-PROJ-015 Hinweis bei Zuständigkeit
+- **Seit:** 4.68.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer eine Aufgabe bekommt, erfährt davon, ohne das Board zu öffnen.
+- **Akzeptanzkriterien:**
+  - Auslöser: Jemand trägt eine Person auf einer Karte (auch einer neuen) oder in einer Personenspalte einer Tabelle ein. Austragen, Umbenennen, Umsortieren, Rückgängig nach dem Löschen, das Umstellen einer Spalte und Einträge für sich selbst melden nichts.
+  - Gemeldet wird gesammelt, sobald die eintragende Person auf dem Board 15 Sekunden ruht, spätestens nach zwei Minuten: je empfangender Person eine Meldung mit dem ersten Titel und der Zahl der weiteren. Was bis dahin wieder ausgetragen ist, zählt nicht.
+  - Die Meldung erscheint in der Glocke, nach den Regeln von [REQ-COLLAB-010](04-zusammenarbeit.md) per E-Mail und über den eigenen Webhook. Kommt eine Zuständigkeit binnen 24 Stunden nach dem Austragen oder Löschen zurück, meldet der Server sie nicht noch einmal, auch wenn die Aufgabe inzwischen bei jemand anderem lag. Tabellenzeilen unterscheidet er dabei an ihrem Inhalt; Zeilen, in denen außer Personen und Daten nichts steht, meldet er nach dem Zurückholen erneut.
+  - Wird eine Spalte im selben Schritt zur Personenspalte und ausgefüllt, etwa bei Arbeit ohne Verbindung, meldet das nichts.
+  - Abschaltbar im Profil und je Personenspalte im Dialog „Typ“.
+  - Ein Name ohne ausgewählte Person zählt nur, wenn ihn genau eine Person des Boards trägt.
+  - Nur wer das Board öffnen und das Element sehen darf, wird benachrichtigt. Private und verborgene Elemente, anonyme Beiträge, der Inkognito-Modus und Einträge von Gästen melden nichts. Wird das Element gelöscht oder verborgen, entfällt die Meldung.
+  - Höchstens 200 Meldungen je eintragender Person und Stunde.
+
+### REQ-PROJ-016 Erinnerung vor Fälligkeit
+- **Seit:** 4.68.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Zuständige werden rechtzeitig an offene Aufgaben erinnert.
+- **Akzeptanzkriterien:**
+  - Berücksichtigt werden Karten, zugewiesene Kommentare und Tabellenzeilen. In Tabellen zählen Datumsspalten, an denen die Erinnerung eingeschaltet ist, und die Personen derselben Zeile. Ob das Eintragen gemeldet wird (REQ-PROJ-015), spielt dafür keine Rolle.
+  - Je Board zählen höchstens 5000 Elemente und rund 10.000 fällige Aufgaben; wie viel auf anderen Boards fällig ist, spielt keine Rolle. Die E-Mail nennt die 20 frühesten und die Zahl der übrigen. Endet der Server mitten im Lauf, versucht er es am selben Tag höchstens dreimal. Die E-Mail geht erst nach allen Boards hinaus: Wer bis zu einem Abbruch schon eine Meldung in der Glocke hat, bekommt dazu keine E-Mail mehr.
+  - Im Profil steht, wie lange vorher: am selben Tag, einen, drei oder sieben Tage vorher oder nie. Vorgabe ist ein Tag.
+  - Der Server erinnert einmal am Tag ab 7 Uhr seiner Ortszeit: je Board eine Meldung in der Glocke, über alle Boards höchstens eine E-Mail und ein Aufruf des eigenen Webhooks.
+  - An dieselbe Aufgabe mit demselben Datum wird jede Person nur einmal erinnert, auch nach einem Neustart. Ein neues Datum zählt neu, bei Tabellen auch eine umbenannte Zeile, denn Zeilen haben keine eigene Kennung.
+  - Erledigtes (Status der Karte, erledigter Kommentar, erledigter Wert in einer Auswahlspalte der Zeile), schon Überfälliges, archivierte und gelöschte Boards bleiben außen vor.
+  - Es gelten Zugriff und Sichtbarkeit zum Zeitpunkt der Erinnerung wie bei REQ-PROJ-015.
+  - Gespeichert wird je Erinnerung nur Person, Board, Element, Datum und bei Tabellen eine Prüfsumme der Zeile, höchstens bis 30 Tage nach der Fälligkeit.
