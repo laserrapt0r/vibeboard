@@ -283,12 +283,6 @@ export class Reconciler {
     return true;
   }
 
-  /** Hat der Server hinter dieser Nummer schon einen eigenen Umbau der Tabelle bestätigt? Dann zählt die Änderung noch ohne ihn. */
-  structAfter(id, seq) {
-    const e = this.entries.get(id);
-    return seq !== undefined && !!e && (e.seq > seq || e.log.some((x) => x.seq > seq && x.op.op === 'tstruct'));
-  }
-
   insert(e, seq, op) {
     let i = e.log.length;
     while (i > 0 && e.log[i - 1].seq > seq) i--;

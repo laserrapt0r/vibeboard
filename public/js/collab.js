@@ -1560,7 +1560,8 @@ export function initCollab() {
     app.sync.rebase(msg.seq, getEl);
     for (const d of drafts) if (!getEl(d.id)) applyRemoteOp({ op: 'upsert', el: d });
     // Eigene, noch nicht bestätigte Änderungen wieder anwenden – sie werden gleich (erneut) gesendet.
-    // followed: Es sind keine fremden Umbauten. Ob sich eine Tabelle verschoben hat, vergleicht danach checkSteps.
+    // bare: Eigene Eingaben kommen erst danach dazu. followed: Es sind keine fremden Umbauten.
+    // Ob sich eine Tabelle verschoben hat, vergleicht danach checkSteps.
     for (const op of app.sync.pendingOps()) {
       if (op.op === 'patch') {
         const base = getEl(op.id);
@@ -1568,7 +1569,7 @@ export function initCollab() {
         // Inzwischen gelöscht: Wer offline daran gearbeitet hat, verliert die Arbeit nicht
         const lost = !base && before.get(op.id);
         if (lost) app.sync.promote(op.id, lost);
-        if (base || lost) applyRemoteOp({ op: 'upsert', el: base ? applyPatch(base, op) : lost, followed: true });
+        if (base || lost) applyRemoteOp({ op: 'upsert', el: base ? applyPatch(base, op) : lost, followed: true, bare: true });
         continue;
       }
       if (op.op === 'tpatch' || op.op === 'tstruct') {
@@ -1577,7 +1578,7 @@ export function initCollab() {
       }
       const srv = op.op === 'upsert' && getEl(op.el.id);
       if (srv && srv.hidden) continue;
-      applyRemoteOp({ ...(srv && srv.priv ? { ...op, el: { ...op.el, priv: srv.priv, privName: srv.privName } } : op), followed: true });
+      applyRemoteOp({ ...(srv && srv.priv ? { ...op, el: { ...op.el, priv: srv.priv, privName: srv.privName } } : op), followed: true, bare: true });
     }
     // Offline getippt, inzwischen gelöscht: Wer daran gearbeitet hat, verliert die Arbeit nicht (wie bei anderen Änderungen)
     for (const t of app.sync.texts.map.values()) {
@@ -1634,9 +1635,9 @@ export function initCollab() {
     if (op.op === 'upsert' ? !cur || !equal(cur, op.el) : cur) applyRemoteOp(op);
   };
   s.on('apply', (ops) => ops.forEach(show));
-  // Antwort auf eine Nachfrage zum gemeinsamen Tippen: Das Element zeigt den Stand des Servers plus Offenes
   s.on('struct', ({ op, seq }) => followStruct(op, seq));
-  s.on('structBack', ({ id, structs }) => followBack(id, structs));
+  s.on('structBack', ({ id, structs, opIds }) => followBack(id, structs, opIds));
+  // Antwort auf eine Nachfrage zum gemeinsamen Tippen: Das Element zeigt den Stand des Servers plus Offenes
   s.on('textchange', ({ target, text, runs }) => {
     const el = getEl(target.id);
     if (!el) return;
@@ -1658,9 +1659,8 @@ export function initCollab() {
       }
       if (op.op === 'upsert' ? !getEl(op.el.id) && !op.el.hidden : op.op === 'delete' && getEl(op.id)) boardSound(op.op === 'delete' ? 'delete' : 'create');
       if (op.op === 'upsert' || op.op === 'delete') {
-        const overtaken = op.structs && app.sync.merge.structAfter(op.el.id, msg.seq);
         const next = app.sync.incoming(op, msg.seq);
-        if (next && op.structs && getEl(op.el.id)) applyRemoteStructs(op, next, overtaken);
+        if (next && op.structs && getEl(op.el.id)) applyRemoteStructs(op, next);
         else if (next) show(next);
       } else if (op.op === 'patch') {
         // Nur die geänderten Felder eines großen Elements (partial in lib/boards.js). Der Abgleich ordnet sie wie Tabellenänderungen ein.
@@ -1671,7 +1671,7 @@ export function initCollab() {
         if (!next || (op.msgs && next.el?.thread?.length < op.n)) app.sync.refresh(); // Es fehlt etwas
       } else if (op.op === 'tpatch' || op.op === 'tstruct') {
         if (!app.sync.incomingPartial(op, msg.seq)) continue;
-        applyRemoteTableOp(op, false, app.sync.merge.structAfter(op.id, msg.seq));
+        applyRemoteTableOp(op);
         const next = app.sync.merge.has(op.id) && app.sync.resolved(op.id);
         if (next) show(next);
       }

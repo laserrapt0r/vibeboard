@@ -138,6 +138,7 @@
     - Rückgängig nimmt nur die eigenen Zelländerungen zurück, nicht die anderer Personen.
   - Geändert in 4.12.0: Strg+C, Strg+X und Strg+V gelten bei ausgewählten Zellen für diese Zellen. Andere Programme erhalten die sichtbaren Werte als Tabellentext; Tabellentext aus Excel lässt sich einfügen; ein einzelner Wert füllt eine größere Auswahl. Innerhalb von vibeboard bleiben Formeln erhalten, und ihre Bezüge wandern mit (mit $ festgehaltene bleiben). Ohne Zellauswahl gilt Kopieren weiter für die ganze Tabelle.
   - Geändert in 4.28.0: Zellen lassen sich verbinden, siehe [REQ-ELEM-031](#req-elem-031-tabellenzellen-verbinden).
+  - Geändert in 4.70.0: Zeilen lassen sich ordnen, filtern und gruppieren, siehe [REQ-ELEM-052](#req-elem-052-tabellenzeilen-ordnen-filtern-und-gruppieren).
   - Geändert in 4.55.5: Hat die Tabelle schon 200 Zeilen oder 50 Spalten, sagt eine Meldung das, statt dass Einfügen und Auswerten nichts tun.
   - Geändert in 4.56.5: Zellen aus Tabellenprogrammen kommen als Text an, auch wenn das Programm ein Bild davon mitliefert. In einer gewählten Zelle gehört jedes getippte Zeichen der Zelle, auch „/“ und „?“.
   - Geändert in 4.56.7: Löscht jemand anderes Zeilen oder Spalten einer Zellauswahl, schrumpft sie auf den Rest. Bleibt nichts übrig, ist auch die Tabelle nicht mehr gewählt, und eine Meldung sagt warum.
@@ -704,3 +705,22 @@
   - „Verbindung lösen“ ersetzt die Kopie nach Rückfrage durch eigene Elemente in der Größe des Originals. Nötig sind „Bearbeiten“ am Zielboard und das Recht, das Original zu kopieren. Hat das Original eine höhere Vertraulichkeitsstufe als das Zielboard, lehnt der Server ab. Dateien und eigene Kartenfelder kommen nur auf demselben Board mit. Linien an der Kopie behalten ein freies Ende. Geändert in 4.55.3: Enthält das Original etwas über den Größengrenzen, bleibt die Kopie bestehen, und eine Meldung sagt es.
   - Grenzen: 200 ausgewählte Elemente, je Kopie 1.000 Elemente und 5 MB, je Board 100 Kopien, je Person und Board 300 verschiedene Ausschnitte. Wird ein Original zu groß, sagt der Platzhalter das, gekürzt wird nicht.
   - Das Ansehen einer Kopie zählt am Original weder als Besuch noch als Nutzung des Links.
+
+### REQ-ELEM-052 Tabellenzeilen ordnen, filtern und gruppieren
+- **Seit:** 4.70.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Zeilen einer Tabelle lassen sich für alle ordnen. Wer nur etwas nachsehen will, filtert, gruppiert und ordnet für sich allein, ohne das Board zu ändern.
+- **Akzeptanzkriterien:**
+  - **Für alle ordnen:** Das Spaltenmenü ordnet auf- oder absteigend, „Zeilen ordnen …“ nach bis zu drei Spalten. Das wirkt einmal, später Eingetragenes rückt nicht von selbst nach.
+  - Zahlen ordnen sich nach ihrem Wert, Daten nur in Spalten vom Typ „Datum“, sonst wie Text. Darauf weist der Dialog hin. Auswahlwerte ordnen sich in der Reihenfolge ihrer Liste, Text nach den Regeln der eingestellten Sprache. Was nicht zum Typ passt, steht danach, Leeres immer zuletzt. Bei Gleichstand bleibt die Reihenfolge.
+  - Kopfzeile sowie leere Zeilen und Ergebniszeilen am Ende bleiben stehen. Formate, Zeilenhöhen und Bezüge in Formeln wandern mit ihrer Zeile.
+  - Abgelehnt wird es mit Hinweis, wenn dabei über mehrere Zeilen verbundene Zellen zerrissen oder eine Formel danach mit anderen Zeilen rechnen würde. Steht schon alles in dieser Reihenfolge, wird nichts gesendet.
+  - **Zusammenarbeit:** Schreibt jemand gleichzeitig in eine Zelle, bleibt die Eingabe bei ihrer Zeile, auch mit offenem Editor. Ordnen zwei Personen dieselben Zeilen, gilt, was später beim Server eintrifft. Seiten, die vor dem Update geöffnet wurden, erhalten den ganzen Stand; was sie davor begonnen haben, nimmt der Server mit Hinweis nicht an.
+  - Rückgängig und Wiederholen stellen nur die Reihenfolge um, was andere inzwischen geschrieben oder eingefügt haben, bleibt. Hat jemand dieselben Zeilen danach anders geordnet, bleibt es dabei, mit Hinweis.
+  - Liegen mehrere gewählte Zeilen danach nicht mehr beisammen, bleibt nur die aktive Zelle gewählt.
+  - Der Server prüft Rolle und Sperren wie bei anderen Änderungen und nimmt nur vollständige Umordnungen von höchstens 200 Zeilen an.
+  - **Tabellenansicht:** „Tabellenansicht …“ zeigt eine Tabelle in einem Dialog. Sie steht allen offen, die die Tabelle sehen, auch mit der Rolle „Ansehen“, als Gast und bei gesperrten Tabellen. Wer nicht bearbeiten darf, öffnet sie per Doppelklick auf die Tabelle oder im Kontextmenü unter den Reaktionen.
+  - Die Knöpfe in den Spaltenköpfen ordnen auf-, absteigend und wieder wie auf dem Board. Gruppen lassen sich zuklappen und nennen ihre Anzahl. Gefiltert wird nach Text und nach Werten einzelner Spalten, die Zahl der Treffer steht dabei. Mit Filter entfallen Ergebniszeilen, sie gälten für alle Zeilen.
+  - Die Ansicht ändert nichts am Board, für andere oder in Exporten. Ordnung und Gruppierung merkt sich der Browser bis zum Abmelden, Filter nicht, weil sie Namen enthalten können.
+  - Sie zeigt nur, was der Browser ohnehin hat. Für verborgene Tabellen öffnet sie nicht. Wird die Tabelle gelöscht oder verborgen, schließt sie sich mit Hinweis.
+  - Änderungen anderer erscheinen sofort, Rollposition und ein gewählter Filterwert bleiben dabei stehen. Baut jemand die Tabelle um, bleiben Ordnung, Gruppierung und Filter bei ihrer Spalte, und ein Klick trifft weiter die gezeigte Zeile.
+  - Alles geht mit der Tastatur: Pfeiltasten wandern durch die Zeilen, die Eingabetaste springt zur Zeile auf dem Board. Bildschirmleser erfahren die Ordnung am Spaltenkopf und nach jedem Ordnen eine Ansage.

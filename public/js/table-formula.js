@@ -526,16 +526,54 @@
   // Ragt eine Ecke hinaus, gilt der ganze Bereich nicht mehr: „#REF!:B2“ wäre keine Formel
   const rangeText = (a, b) => ([a, b].includes('#REF!') ? '#REF!' : `${a}:${b}`);
 
-  /** Bezüge einer Formel nach „Zeilen/Spalten einfügen oder löschen“ anpassen. Texte in Anführungszeichen bleiben unberührt. */
-  function adjust(formula, action, at, count) {
-    // Nur echte Formeln: „== Kapitel B2 ==“ bleibt, wie es ist
-    if (!isFormula(formula) || !parse(formula)) return formula;
-    const rowsMove = action === 'insertRows' || action === 'deleteRows';
-    const insert = action === 'insertRows' || action === 'insertCols';
+  // Zeilen a bis b eines Bereichs nach einer Umordnung; null: Sie liegen danach nicht mehr beisammen. order: siehe table-ops.js
+  function orderRange(a, b, at, order) {
+    const lo = Math.min(a, b), hi = Math.max(a, b), end = at + order.length;
+    if (hi < at || lo >= end || (lo <= at && hi >= end - 1)) return [a, b];
+    let min = Infinity, max = -1;
+    for (let r = lo; r <= hi; r++) {
+      const to = r >= at && r < end ? at + order[r - at] : r;
+      min = Math.min(min, to);
+      max = Math.max(max, to);
+      if (max - min > hi - lo) return null;
+    }
+    return a <= b ? [min, max] : [max, min];
+  }
+
+  /** Umfasst ein Bereich dieser Formel nur einen Teil der umgeordneten Zeilen, sodass sie danach verstreut lägen? */
+  function torn(formula, at, order) {
+    if (!isFormula(formula) || !parse(formula)) return false;
+    let found = false;
+    eachRef(formula, (whole, a, b) => {
+      if (b && !orderRange(a.r, b.r, at, order)) found = true;
+      return whole;
+    });
+    return found;
+  }
+
+  // Jeden Bezug (a) oder Bereich (a bis b) ersetzen. Texte in Anführungszeichen bleiben unberührt.
+  function eachRef(formula, fn) {
     return formula.replace(/"(?:[^"]|"")*"|(\$?[A-Za-z]{1,2}\$?\d{1,3})(?:\s*:\s*(\$?[A-Za-z]{1,2}\$?\d{1,3}))?(?![A-Za-z0-9_.(])/g, (whole, first, second, pos, str) => {
       if (!first || /[A-Za-z0-9_.$ÄÖÜäöüß]/.test(str[pos - 1] || '')) return whole;
       const a = parseRef(first), b = second ? parseRef(second) : null;
-      if (!a || (second && !b)) return whole;
+      return !a || (second && !b) ? whole : fn(whole, a, b);
+    });
+  }
+
+  /** Bezüge einer Formel nach „Zeilen/Spalten einfügen, löschen oder umordnen“ anpassen. Texte in Anführungszeichen bleiben unberührt. */
+  function adjust(formula, action, at, count, order) {
+    // Nur echte Formeln: „== Kapitel B2 ==“ bleibt, wie es ist
+    if (!isFormula(formula) || !parse(formula)) return formula;
+    if (action === 'orderRows') {
+      return eachRef(formula, (whole, a, b) => {
+        const pair = orderRange(a.r, (b || a).r, at, order);
+        if (!pair || (pair[0] === a.r && pair[1] === (b || a).r)) return whole;
+        return b ? rangeText(refText(a, pair[0], a.c), refText(b, pair[1], b.c)) : refText(a, pair[0], a.c);
+      });
+    }
+    const rowsMove = action === 'insertRows' || action === 'deleteRows';
+    const insert = action === 'insertRows' || action === 'insertCols';
+    return eachRef(formula, (whole, a, b) => {
       if (!b) {
         const moved = shift(rowsMove ? a.r : a.c, at, count, insert);
         if (moved === null) return '#REF!';
@@ -556,12 +594,7 @@
       const r = ref.absRow ? ref.r : ref.r + dr, c = ref.absCol ? ref.c : ref.c + dc;
       return r < 0 || c < 0 ? '#REF!' : refText(ref, r, c);
     };
-    return formula.replace(/"(?:[^"]|"")*"|(\$?[A-Za-z]{1,2}\$?\d{1,3})(?:\s*:\s*(\$?[A-Za-z]{1,2}\$?\d{1,3}))?(?![A-Za-z0-9_.(])/g, (whole, first, second, pos, str) => {
-      if (!first || /[A-Za-z0-9_.$ÄÖÜäöüß]/.test(str[pos - 1] || '')) return whole;
-      const a = parseRef(first), b = second ? parseRef(second) : null;
-      if (!a || (second && !b)) return whole;
-      return b ? rangeText(one(a), one(b)) : one(a);
-    });
+    return eachRef(formula, (whole, a, b) => (b ? rangeText(one(a), one(b)) : one(a)));
   }
 
   // Zählt diese Formel nur? Ihr Ergebnis ist dann eine Anzahl, auch in einer Spalte mit Währung oder Prozent.
@@ -576,7 +609,7 @@
     return !!tree && tree.k === 'call' && ['sum', 'average', 'min', 'max', 'count', 'counta'].includes(ALIASES.get(tree.name));
   }
 
-  const api = { numberOf, exact, counts, aggregates, isFormula, compute, adjust, move, refName, parseRef, cellNumber, valid: (s) => isFormula(s) && !!parse(s), ERR };
+  const api = { numberOf, exact, counts, aggregates, isFormula, compute, adjust, torn, move, refName, parseRef, cellNumber, valid: (s) => isFormula(s) && !!parse(s), ERR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableFormula = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

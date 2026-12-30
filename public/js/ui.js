@@ -48,7 +48,7 @@ import { holdContextMenu, dropGesture,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
   rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType, offerLost, refuseEdit, createsAtCenter,
 } from './core.js';
-import { columnItems, columnTitle, columnType } from './table-columns.js';
+import { columnItems, columnTitle, columnType, openRowOrder } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, imageName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile, takeMissing } from './exporter.js';
 import { noteFormat } from './convert.js';
@@ -724,6 +724,10 @@ function formatItems(sel, one, only, anchor) {
   return out;
 }
 
+// Ändert nichts am Board: auch für Gesperrtes und für alle, die nur ansehen dürfen (table-view.js)
+export const tableViewItem = (one) => ({ label: T('Tabellenansicht …'), icon: 'filter', onClick: () => app.emit('openTableView', one.id) });
+const watchedTable = (sel) => (app.viewOnly && sel.length === 1 && sel[0].type === 'table' && !sel[0].hidden ? sel[0] : null);
+
 function tableItems(one, anchor) {
   const rg = tableRange();
   return [
@@ -733,6 +737,7 @@ function tableItems(one, anchor) {
     rg.whole
       ? { label: T('Spalten einrichten'), icon: 'settings', items: () => Array.from({ length: globalThis.TableOps.size(one).cols }, (_, c) => ({ label: columnTitle(one, c), hint: columnType(one, c), items: () => columnItems(getEl(one.id) || one, c) })) }
       : rg.c0 === rg.c1 || rg.one ? { label: T`Spalte „${columnTitle(one, rg.c0)}“`, icon: 'settings', items: () => columnItems(getEl(one.id) || one, rg.c0) } : null,
+    { label: T('Zeilen ordnen …'), icon: 'sort', onClick: () => openRowOrder(one.id, rg.whole ? 0 : rg.c0) },
     rg.whole || rg.one ? null : { label: T('Zellen verbinden'), icon: 'mergeCells', onClick: mergeCells },
     mergedInRange().length ? { label: T('Verbundene Zellen trennen'), icon: 'splitCells', onClick: splitCells } : null,
     { label: T('Rahmen der Zellen …'), icon: 'borders', onClick: () => setTimeout(() => openCellBorders(anchor), 0) },
@@ -844,6 +849,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
   if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => copyText(one.text || '', T('Code kopiert')) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
+  if (only === 'table' && one) typed.push(tableViewItem(one));
   if (free && only === 'connector' && one) typed.push(connectorItem(one));
   if (free && only === 'image' && one && app.canCopy) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(imageName(one.name, one.src), one.src) });
   if (free && one && (only === 'image' || only === 'file')) typed.push({ label: one.alt ? T('Bildbeschreibung ändern …') : T('Bildbeschreibung hinzufügen …'), icon: 'edit', onClick: () => editAltText(one.id) });
@@ -943,6 +949,8 @@ export async function editAltText(id) {
 
 // Für die Befehlssuche: Auch was nur in „Mehr“ steht, muss sich finden lassen
 export function selectionCommands() {
+  const watched = watchedTable(selectedEls());
+  if (watched) return [tableViewItem(watched)];
   if (app.viewOnly || !app.sel.size) return [];
   return selectionMenu(ctxbar.querySelector('[data-more]') || ctxbar);
 }
@@ -953,6 +961,14 @@ export function buildCtx() {
   ctxbar.innerHTML = '';
   const sel = selectedEls();
   // Beiträge: nur Farbe, Text und Löschen der eigenen Notizen
+  const watched = app.tool === 'select' && watchedTable(sel);
+  if (watched) {
+    const it = tableViewItem(watched);
+    ctxbar.append(h('div', { class: 'ctx-row' }, actBtn(it.icon, it.label, it.onClick)));
+    ctxbar.classList.remove('hidden');
+    if (focused) ctxbar.querySelector('button').focus();
+    return positionCtx();
+  }
   const notes = app.viewOnly && sel.length > 0 && sel.every(ownNote);
   if (!sel.length || (app.viewOnly && !notes) || app.tool !== 'select') {
     ctxbar.classList.add('hidden');
@@ -3388,7 +3404,7 @@ stage.addEventListener('contextmenu', (e) => {
   // Griffe gehören zum Gewählten
   const grip = !g && e.target.closest?.('[data-handle], [data-qc]');
   const el = g ? getEl(g.dataset.id) : grip ? selectedEls()[0] : null;
-  // Betrachter: nur Reaktionen auf Elemente
+  // Betrachter: Reaktionen auf Elemente, bei Tabellen dazu die Ansicht
   if (app.viewOnly) {
     if (el && !el.hidden) app.emit('reactMenu', el, e);
     return;

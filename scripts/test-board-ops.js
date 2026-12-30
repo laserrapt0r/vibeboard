@@ -796,6 +796,117 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       send(b, two, { op: 'ttext', id: 't', cell: [3, 0], ops: [{ p: 0, i: 'X' }], base, opId: 'k1' });
       assert.ok(!raw.some((m) => m.refused), JSON.stringify(raw));
     }
+    // Zeilen ordnen
+    const order = (at, list, sb, opId) => ({ op: 'tstruct', id: 't', action: 'orderRows', at, order: list, sb, opId });
+    const knows = (...who) => who.forEach((p) => (p.order = true));
+    {
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      knows(one, two);
+      const r = send(b, one, { ...order(0, [3, 0, 1, 2], sb, 'e1'), size: 5, gone: [1], count: 3 });
+      assert.deepStrictEqual([rows(), r.undone, two.res.got.at(-1)], ['b|c|d|a', undefined, { op: 'tstruct', id: 't', action: 'orderRows', at: 0, order: [3, 0, 1, 2], size: undefined }]);
+      send(b, one, order(0, [3, 0, 1, 2], sb, 'e1'));
+      assert.strictEqual(rows(), 'b|c|d|a', 'dieselbe Umordnung noch einmal zählt nicht');
+      // Die andere Person wusste davon nichts: Eingaben und Umbauten treffen ihre Zeile
+      const z = send(b, two, { op: 'tpatch', id: 't', cells: [[0, 0, 'A!']], sb, opId: 'z1' }, change('insertRows', 1, 1, sb, 'z2'), change('deleteRows', 4, 1, sb, 'z3'));
+      assert.deepStrictEqual([rows(), z.revert[0].missed], ['b|c|A!|', [{ seq: r.seq, action: 'orderRows', at: 0, order: [3, 0, 1, 2] }]]);
+    }
+    {
+      // Zwei zugleich: Es gilt, was später eintrifft. Dieselbe Folge noch einmal ändert nichts und ist keine Ablehnung.
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      knows(one, two);
+      send(b, one, order(0, [3, 2, 1, 0], sb, 'e1'));
+      const r = send(b, two, order(0, [1, 0, 2, 3], sb, 'z1'), { op: 'tpatch', id: 't', cells: [[0, 0, 'B!']], sb, opId: 'z2' });
+      assert.deepStrictEqual([rows(), r.undone], ['B!|a|c|d', undefined]);
+      const at = b.opSeq;
+      send(b, one, order(1, [1, 0], at, 'e2'));
+      const same = send(b, two, order(1, [1, 0], at, 'z3'), order(0, [], at, 'z4'));
+      assert.deepStrictEqual([rows(), same.undone, same.blocked], ['B!|c|a|d', undefined, undefined]);
+    }
+    {
+      // Ungültiges ändert nichts, der Absender erhält den gültigen Stand, und vermerkt wird davon nichts
+      const { b, one, two, rows } = fresh(), junk = 'x'.repeat(5000), many = Array.from({ length: 201 }, (_, i) => 200 - i);
+      knows(one, two);
+      const bad = [[0, 0], [1, 2], [0, 1.5], ['1', '0'], [1, null], [[1], 0], { length: 2, 0: 1, 1: 0 }, null, undefined, junk, many, [1, 0, 2, 4], [1, NaN], [1, -0.5]].map((list) => order(0, list, b.opSeq));
+      bad.push(...[-1, 1.5, '0', [0], null, undefined, 3, 199, 1e9].map((at) => order(at, [1, 0], b.opSeq)));
+      bad.forEach((op, i) => {
+        const r = send(b, one, { ...op, opId: `u${i}` });
+        assert.deepStrictEqual([rows(), r.undone, r.revert?.[0].el.cells.length], ['a|b|c|d', [`u${i}`], 4], JSON.stringify(op).slice(0, 200));
+      });
+      assert.ok(!two.res.got.length && !JSON.stringify([...b.structLog.values()]).includes('xxx'));
+      // Hohe Verbindung: gleichzeitig entstanden, also hier abgelehnt
+      const sb = b.opSeq;
+      send(b, two, { op: 'tpatch', id: 't', styles: [[0, 0, { rs: 2 }]], sb, opId: 'z1' });
+      assert.deepStrictEqual([send(b, one, order(0, [1, 0], sb, 'e1')).undone, send(b, one, order(0, [2, 3, 0, 1], b.opSeq, 'e2')).undone, rows()], [['e1'], undefined, 'c|d|a|b']);
+    }
+    // Ein order an anderen Änderungen zählt nicht: Eine erfundene Länge höbe die Grenze sonst für das ganze Paket auf
+    for (const make of [(i, b) => change(i % 2 ? 'deleteRows' : 'insertRows', 0, 1, b.opSeq, `e${i}`), (i, b) => ({ op: 'tpatch', id: 't', props: { header: i % 2 > 0 }, sb: b.opSeq, opId: `e${i}` })]) {
+      const undone = [undefined, { length: -1e15 }, { length: 'abc' }, { length: 1e15 }].map((o) => {
+        const { b, one } = fresh(Array.from({ length: 200 }, (_, i) => `z${i}`));
+        const r = send(b, one, ...Array.from({ length: 12000 }, (_, i) => ({ ...make(i, b), ...(i || !o ? {} : { order: o }) })));
+        assert.strictEqual(r.blocked, 'tooMany', JSON.stringify(o));
+        return r.undone?.length; // nur Umbauten stehen einzeln in der Antwort
+      });
+      assert.ok(undone[0] !== 0 && undone.every((n) => n === undone[0]), undone.join(' '));
+    }
+    {
+      // Aufwand: Auch Umordnungen haben eine Grenze, und in der Begrüßung stehen nicht beliebig viele
+      const { b, one, two } = fresh(Array.from({ length: 200 }, (_, i) => `z${i}`)), turn = Array.from({ length: 200 }, (_, i) => 199 - i);
+      knows(one, two);
+      const t0 = performance.now(), r = send(b, one, ...Array.from({ length: 8000 }, (_, i) => order(0, turn, b.opSeq, `e${i}`)));
+      assert.ok(r.blocked === 'tooMany' && r.undone.length > 3000 && performance.now() - t0 < 10000, `${r.undone?.length} abgelehnt in ${performance.now() - t0} ms`);
+      for (let i = 0; i < 60; i++) send(b, one, order(0, turn, b.opSeq, `f${i}`));
+      const at = performance.now();
+      send(b, two, order(0, turn, b.opSeq - 45, 'z1'));
+      assert.ok(performance.now() - at < 200, `nach vielen fremden: ${performance.now() - at} ms`);
+      assert.ok(JSON.stringify(boards.structsSince(b, two.uid, 'editor', two.user.clientId, true)).length < 100000);
+      assert.ok(TableOps.work(b.elements.get('t'), order(0, turn)) >= 200 + TableOps.work(b.elements.get('t'), change('insertRows', 0, 1)), 'auch der Browser rechnet sie ein');
+    }
+    {
+      // Eine Seite von vor dem Update kennt das nicht: Sie erfährt den ganzen Stand und dass sich die Stellen nicht umrechnen lassen
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      knows(one);
+      send(b, one, change('insertRows', 4, 1, sb, 'e1'), order(0, [1, 0], sb, 'e2'));
+      assert.deepStrictEqual(two.res.got.map((o) => [o.op, o.structs, o.el?.cells.map((r) => r[0]).join('|')]), [['upsert', [{ whole: true }], 'b|a|c|d|']]);
+      send(b, one, order(0, [1, 0], b.opSeq, 'e3'), { op: 'tpatch', id: 't', cells: [[0, 0, 'A!']], sb: b.opSeq, opId: 'e4' });
+      assert.deepStrictEqual([rows(), two.res.got.length, two.res.got.at(-1).structs], ['A!|b|c|d|', 2, [{ whole: true }]]);
+      assert.deepStrictEqual(boards.structsSince(b, two.uid, 'editor', two.user.clientId).structs[0].list.map((s) => Object.keys(s).join()), ['seq,whole', 'seq,whole', 'seq,whole']);
+      // Was sie davor begonnen hat, nimmt der Server nicht an: Sie selbst hat es schon verworfen
+      const r = send(b, two, { op: 'tpatch', id: 't', cells: [[0, 0, 'FALSCH']], sb, opId: 'z1' }, change('deleteRows', 0, 1, sb, 'z2'));
+      assert.deepStrictEqual([rows(), r.blocked, r.undone, JSON.stringify(r).includes('orderRows')], ['A!|b|c|d|', 'tableChanged', ['z2'], false]);
+      send(b, two, { op: 'tpatch', id: 't', cells: [[1, 0, 'B!']], sb: b.opSeq, opId: 'z3' });
+      assert.strictEqual(rows(), 'A!|B!|c|d|', 'mit dem neuen Stand geht es weiter');
+    }
+    {
+      // Teils weggefallen oder abgelehnt: Der Live-Stream nennt die Tabellen, deren Teil trotzdem feststeht, und die abgelehnten Umbauten
+      const { b, one } = fresh(), raw = [], other = { ...b.elements.get('t'), id: 'u' };
+      b.elements.set('u', other);
+      one.res.push = (m) => raw.push(m);
+      const at = b.opSeq, both = [change('insertRows', 1, 1, at, 'e1'), { ...change('deleteRows', 0, 4, at, 'e2'), id: 'u' }];
+      send(b, { ...one, packet: 'paket-1', partial: true, missing: ['weg'] }, ...both);
+      assert.deepStrictEqual([raw.at(-1).part, raw.at(-1).packet, raw.at(-1).tables, raw.at(-1).undone], ['paket-1', undefined, ['t', 'u'], ['e2']]);
+      send(b, { ...one, packet: 'paket-2', partial: true, missing: ['t'] }, change('insertRows', 1, 1, b.opSeq, 'e3'));
+      assert.deepStrictEqual([Object.keys(raw.at(-1)).join(), boards.tookOf(b, one.user.clientId)], ['type,seq', [{ part: 'paket-1', tables: ['t', 'u'] }]], 'fiel zu der Tabelle selbst etwas weg, bleibt sie offen');
+    }
+    {
+      // Von jemand anderem gelöscht und hier zurückgeholt: Was danach kommt, rechnet mit dem eigenen Stand, auch wenn es die Löschung noch nicht kannte
+      const { b, one, two, rows } = fresh(), sb = b.opSeq, t = b.elements.get('t');
+      send(b, two, { op: 'delete', id: 't' });
+      const r = send(b, one, { op: 'upsert', el: t }, change('deleteRows', 0, 1, sb, 'e1'));
+      const next = send(b, one, { op: 'tpatch', id: 't', cells: [[0, 0, 'B!']], sb, opId: 'e2' });
+      assert.deepStrictEqual([rows(), r.undone, r.blocked, next.blocked], ['B!|c|d', undefined, undefined, undefined]);
+      assert.strictEqual(send(b, two, { op: 'tpatch', id: 't', cells: [[0, 0, 'FALSCH']], sb, opId: 'z1' }).blocked, 'tableChanged');
+    }
+    {
+      // Umsortiert ist niemand neu zuständig
+      const as = require('../lib/assignments'), { b, one } = fresh(), t = { ...b.elements.get('t'), cols: 2, header: false, cells: [['a', 'Ada'], ['b', 'Bob'], ['c', ''], ['d', 'Ada']], colDefs: [null, { t: 'person' }] };
+      b.elements.set('t', t);
+      as.reset();
+      send(b, one, order(0, [3, 2, 1, 0], b.opSeq, 'e1'));
+      assert.deepStrictEqual([b.elements.get('t').cells.map((r) => r[1]).join('|'), [...(as.pending.get(`${b.id}|2`)?.items.values() || [])].flatMap((m) => [...m.values()]).filter((x) => x.add.length).length], ['Ada||Bob|Ada', 0]);
+      send(b, one, { op: 'tpatch', id: 't', cells: [[1, 1, 'Cem']], sb: b.opSeq, opId: 'e2' });
+      assert.ok(as.pending.get(`${b.id}|2`), 'eine neue Eintragung schon');
+      as.reset();
+    }
     // Zwei Umbauten desselben Standes führen in jeder Reihenfolge zur selben Tabelle
     let seed = 7;
     const rnd = (k) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) % k;

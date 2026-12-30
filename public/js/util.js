@@ -747,7 +747,7 @@ export const messageLabel = (m) => String(m?.text || (m?.images?.length ? '🖼�
 
 // Nach dem Abmelden (auch durch Untätigkeit, Sperre oder abgelaufene Sitzung) verrät dieser Browser der nächsten Person nicht, auf welchen Boards die vorige war. Allgemeine Vorlieben (Design, Farben)
 // bleiben. Vermerkt wird danach nichts mehr, denn beim Verlassen der Seite speichern manche Ansichten noch ihren Stand.
-const BOARD_PREF = /^vibeboard\.(view|views|layersOff|pins|kanbanBy|kanbanRows|timelineBy|matrixCols|matrixRows|cardsHideEmpty)\.|^vibeboard\.dashView$/;
+const BOARD_PREF = /^vibeboard\.(view|views|layersOff|pins|kanbanBy|kanbanRows|timelineBy|matrixCols|matrixRows|cardsHideEmpty|tableView)\.|^vibeboard\.dashView$/;
 let forgotten = false;
 export function forgetBoards() {
   forgotten = true;
@@ -1248,6 +1248,7 @@ export const ICONS = {
   guest: I('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/><path d="M12 2v2"/>'),
   doc: I('<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 14.5h7M9 18h4"/>'),
   file: I('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>'),
+  sort: I('<path d="M4 6h9M4 12h6M4 18h3M17 5v14M13 15l4 4 4-4"/>'),
   filter: I('<path d="M3 5h18l-7 8v6l-4 2v-8z"/>'),
   tag: I('<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>'),
   install: I('<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
