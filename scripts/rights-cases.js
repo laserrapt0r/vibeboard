@@ -314,6 +314,7 @@ async function inMemory({ board, person, send, card, frame }) {
         'sichtbar, verborgen, wieder sichtbar': { concealed: false, wrap: (c) => [cover, ...c, open] },
         'hineingeschoben, wieder heraus': { concealed: true, x: 2000, at: 20, wrap: (c) => [put({ ...el, x: 20 }), far, ...c, put({ ...with_('neu'), x: 2000 })] },
         'sichtbar geändert, verborgen, ersetzt, aufgedeckt': { concealed: false, wrap: (c) => [c[0], cover, ...c.slice(1), open] },
+        'sichtbar geändert, verborgen, herausgeschoben und ersetzt': { concealed: false, wrap: (c) => [c[0], cover, put({ ...with_('neu'), x: 2000 }), open], moved: true },
         'privat, einzeln aufgedeckt': { priv: '1', x: 2000, wrap: (c) => [...c, { op: 'reveal', ids: ['k'] }] },
         'privat, Modus beendet': { priv: '1', x: 2000, wrap: (c) => [...c, { op: 'privateMode', active: false }] },
         'privat, erst nach dem Aufdecken ersetzt': { priv: '1', x: 2000, wrap: (c) => [c[0], { op: 'privateMode', active: false }, ...c.slice(1)] },
@@ -338,10 +339,12 @@ async function inMemory({ board, person, send, card, frame }) {
           assert.ok(!JSON.stringify(r.res.got).includes(S), `${what}: ${r.user.name} erhält ${JSON.stringify(r.res.got)}`);
           const last = r.res.got.flatMap((m) => m.ops || []).filter((o) => o.el?.id === 'k' || o.id === 'k').at(-1);
           assert.deepStrictEqual(last?.el, clean(now), `${what}: ${r.user.name} hat den Endstand`);
+          // Schon mit der ersten Nachricht dieser Nummer: Was die Person danach ändert, rechnet mit ihr
+          assert.deepStrictEqual(r.res.got.find((m) => m.type === 'ops').ops.findLast((o) => o.el?.id === 'k')?.el, clean(now), `${what}: ${r.user.name}, erste Nachricht`);
         }
         assert.ok(!JSON.stringify([...labels]).includes(S), `${what}: Verlauf`);
         // Wer durchgehend sehen darf, erhält weiter jeden Schritt, und die tippende Person ihre Bestätigung
-        if (change === 'getippt' && !(cell && c.at)) { // Eine Tabelle, die im selben Paket noch als Ganzes kommt, bestätigt die Antwort
+        if (change === 'getippt' && !(cell && (c.at || c.moved))) { // Eine Tabelle, die im selben Paket noch als Ganzes kommt, bestätigt die Antwort
           assert.ok(own.res.got.some((m) => m.ops?.some((o) => o.edits?.some((e) => e.opId === 'eins'))), `${what}: Bestätigung`);
           if (!c.priv) assert.ok(boss.res.got.some((m) => m.ops?.some((o) => o.edits?.length && !o.edits[0].opId)), `${what}: Die Moderation sieht die Schritte`);
         }
@@ -360,6 +363,14 @@ async function inMemory({ board, person, send, card, frame }) {
         const b = board([frame('zu', 0, { concealed: true }), el]), own = person(b, 1, 'owner'), ed = person(b, 2, 'editor');
         send(b, own, set(S), ...(go.op === 'estimation' ? [go, put(with_('neu')), open] : [open, put(with_(S)), go, put(with_('neu'))]));
         assert.ok(!JSON.stringify(ed.res.got).includes(S) && (b.session.estimation?.title || b.session.discussion?.topics[0].title) === 'neu', `${go.op}: Titel → ${JSON.stringify(b.session.estimation || b.session.discussion)}`);
+      }
+      // Moderation im selben Paket vergeben, das Element bleibt verborgen: Auch auf Nachfrage kein Zwischentext
+      {
+        const b = board([frame('zu', 0, { concealed: true }), el], { moderation: mod }), own = person(b, 1, 'owner'), ed = live(person(b, 2, 'editor')), base = b.opSeq;
+        send(b, own, type(b, S, 'eins'), far, cell ? set('neu') : put(with_('neu')), { op: 'moderation', addFacilitator: '2' });
+        assert.ok(b.session.moderation.facilitators.includes('2'));
+        send(b, ed, { op: 'tsync', id: 'k', ...where, base, req: 'r' });
+        assert.ok(ed.res.got.some((m) => m.type === 'tsync' && m.text === 'neu') && !JSON.stringify(ed.res.got).includes(S), `${kind}, neue Moderation: ${JSON.stringify(ed.res.got)}`);
       }
       // Eine Tabelle, die schon vorher zu sehen war: Offene Eingaben darin ziehen mit
       if (cell) {
