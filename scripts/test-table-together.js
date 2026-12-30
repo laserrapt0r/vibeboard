@@ -151,7 +151,7 @@ class Person {
   // Wie tableStruct und tablePatch in core.js
   struct(st) {
     const n = TableOps.applyStruct(this.t, st);
-    if (!n) return false;
+    if (!n || this.sync.refuses('t')) return false;
     const prev = this.t;
     this.follow([st]);
     this.t = n;
@@ -364,8 +364,18 @@ async function round(Sync, seed, opts) {
   const kinds = [['gleichzeitig', { steps: 14 }], ['Störungen', { steps: 14, flaky: true }], ['Rückgängig als ganzer Stand', { steps: 12, undo: 'whole' }], ['Rückgängig als Umbau', { steps: 12, undo: 'steps', flaky: true }], ['volle Tabelle', { steps: 8, rows: 198 }, 0.1],
     ['Neustart des Servers', { steps: 14, flaky: true, restart: true }], ['gelöscht und zurückgeholt', { steps: 14, flaky: true, remove: true }], ['private Tabelle in zwei Fenstern', { steps: 14, twin: true, flaky: true }]];
   let bad = 0;
+  {
+    // Zelle geleert, dann Neustart des Servers: Steht dort inzwischen etwas Drittes, ist es vielleicht eine andere Zeile
+    const w = new World(['a', 'b']), p = new Person(w, Sync, 'A'), before = copy(w.table);
+    p.patch([[1, 0, '']]);
+    const now = (v) => ({ ...before, cells: before.cells.map((row, r) => (r === 1 ? [v, '', ''] : row)) });
+    assert.deepStrictEqual(['a', '', 'neu'].map((v) => p.sync.unmoved('t', now(v))), [true, true, false], 'unverändert ist nur, was bekannt oder das Eigene ist');
+    clearTimeout(p.sync.flushTimer);
+  }
+  const rare = { 'gelöscht und zurückgeholt': [500600, 501328, 1006062, 1008341], 'volle Tabelle': [7503063] };
   for (const [name, opts, share = 1] of kinds) {
     const wrong = [], n = Math.ceil(RUNS * share);
+    for (const seed of rare[name] || []) await round(Sync, seed, opts).catch((e) => wrong.push(e.message)); // seltene Fälle
     for (let i = 0; i < n; i++) {
       await round(Sync, first + i, opts).catch((e) => wrong.push(e.message));
     }

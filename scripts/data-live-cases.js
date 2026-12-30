@@ -639,14 +639,23 @@ async function reminded({ check, make, db, ownBoard }) {
   await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
   const notify = require('../lib/notify'), real = notify.dueSoon, mails = [];
   notify.dueSoon = async (m) => void (String(m.user.id) === String(a.uid) && mails.push(m));
+  // Zwischen Glocke und E-Mail verborgen: Die E-Mail nennt es nicht mehr. Scheitert es bei einer Person, bekommen die übrigen ihre Erinnerung.
+  await b.json('PATCH', '/api/auth/me', { dueDays: 1 });
+  const create = notify.create;
+  notify.create = async (m) => {
+    if (String(m.userIds[0]) === String(b.uid)) throw new Error('Probe');
+    await create(m);
+    if (m.boardId === other.id) await db.query('UPDATE elements SET data = data || $3 WHERE board_id = $1 AND id = $2', [other.id, 'dort', { priv: String(b.uid) }]);
+  };
   await db.query('DELETE FROM due_told WHERE user_id = $1', [a.uid]);
   try {
     await Promise.all([due.run(now), due.run(now)]);
   } finally {
     notify.dueSoon = real;
+    notify.create = create;
   }
   const names = [...new Set((await db.query(`SELECT board_id FROM notifications WHERE user_id = $1 AND kind = 'due_soon'`, [a.uid])).rows.map((r) => r.board_id))];
-  check(names.length === 2 && mails.length === 1 && mails[0].items.length === 20 && mails[0].total > 5000, `Erinnerung: E-Mail über alle Boards → ${names.length} Boards, ${mails.map((m) => `${m.items.length} von ${m.total}`)}`);
+  check(names.length === 2 && mails.length === 1 && mails[0].items.length === 19 && !mails[0].items.some((x) => x.elId === 'dort') && mails[0].total > 5000, `Erinnerung: E-Mail über alle Boards → ${names.length} Boards, ${mails.map((m) => `${m.items.length} von ${m.total}`)}`);
   await db.query(`DELETE FROM notifications WHERE user_id = $1 AND kind = 'due_soon' AND id NOT IN (SELECT id FROM notifications WHERE user_id = $1 AND kind = 'due_soon' ORDER BY id LIMIT 3)`, [a.uid]);
   check((await list(a)).length === 3 && stall < 1000, `Erinnerung: viele Zeilen → ${(await list(a)).length} Meldungen, Stillstand ${stall} ms`);
 }

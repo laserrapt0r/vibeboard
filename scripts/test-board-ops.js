@@ -673,6 +673,20 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       assert.strictEqual(one.res.got.at(-1).at, 2, 'andere erfahren die wirkliche Stelle');
     }
     {
+      // Sehr viele Umbauten in einem Paket: Der Aufwand wächst nicht mit dem Quadrat, und das Board bleibt bedienbar
+      const { b, one, two } = fresh(), sb = b.opSeq;
+      send(b, one, change('insertRows', 0, 1, sb, 'e1'));
+      const from = process.cpuUsage().user, r = send(b, two, ...Array.from({ length: 80000 }, (_, i) => change(i % 2 ? 'deleteRows' : 'insertRows', 0, 1, sb, `v${i}`)));
+      assert.ok((process.cpuUsage().user - from) / 1e6 < 15, `80.000 Umbauten in ${((process.cpuUsage().user - from) / 1e6).toFixed(1)} s`);
+      assert.strictEqual(r.blocked, 'tooMany', 'was über die Grenze geht, bleibt aus');
+    }
+    {
+      // Viele abgelehnte und fremde Umbauten im Vermerk zählen zum Aufwand
+      const log = Array.from({ length: 40 }, (_, i) => ({ seq: i + 1, by: i % 2 ? 'ich' : 'andere', sb: 0, s: { axis: 0, gone: Array.from({ length: 30 }, (_, k) => k) }, own: { axis: 0, gone: Array.from({ length: 30 }, (_, k) => k) } })), spent = { n: 0 };
+      TableOps.unknownTo(log, 'ich', 0, 0, spent);
+      assert.ok(spent.n >= 20 * 30 * 30, `Aufwand ${spent.n}`);
+    }
+    {
       const { b, one, two, rows } = fresh(), sb = b.opSeq;
       send(b, one, change('insertRows', 2, 1, sb, 'e1'));
       send(b, two, change('deleteRows', 1, 2, sb, 'z1'));
@@ -2618,7 +2632,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const news = (from, to) => {
       as.note('bx', from, to, '9');
       const g = [...(as.pending.get('bx|9')?.items.get('t') || [])].map(([k, x]) => [k, x]).find(([k]) => k === 'nbea')?.[1];
-      return g ? as.standing(g, as.entries(to).get('nbea') || []).join() : null;
+      return g ? as.standing(g, as.tasksFor(to, 'nbea')).join() : null;
     };
     const clear = as.reset;
     const people = (cells, defs = t.colDefs) => ({ ...t, rows: cells.length, cells, colDefs: defs }), head = ['A', 'Kopf', 'x'];
@@ -2670,6 +2684,17 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     news(old('Bea', '', ''), old('Bea', 'Bea', ''));
     news(old('Bea', 'Bea', ''), old('', 'Bea', ''));
     assert.strictEqual(news(old('', 'Bea', ''), old('', 'Bea', 'Neue Aufgabe')), 'Neue Aufgabe', 'Austragen der alten Zeile lässt den wartenden Hinweis stehen');
+    clear();
+    // Alte Zeile ausgetragen und mit Rückgängig zurück, während die Meldung zur neuen noch aussteht
+    news(old('Bea', '', 'neu'), old('Bea', 'Bea', 'neu'));
+    news(old('Bea', 'Bea', 'neu'), old('', 'Bea', 'neu'));
+    assert.strictEqual(news(old('', 'Bea', 'neu'), old('Bea', 'Bea', 'neu')), 'neu', 'nur die neue Zeile');
+    clear();
+    // Viele Personen in langen Zeilen: Der Inhalt einer Zeile wird je Stand nur einmal gerechnet
+    const crowd = (n) => ({ ...t, rows: 200, cols: 50, header: false, colDefs: [null, null, null, null, ...Array(46).fill({ t: 'person' })], cells: Array.from({ length: 200 }, (_, r) => [...Array.from({ length: 4 }, (_, c) => `${r}-${c}`.padEnd(9900, 'x')), ...Array.from({ length: 46 }, (_, c) => `P${n}-${c}`)]) });
+    const [c1, c2] = [crowd(1), crowd(2)], t0 = performance.now();
+    as.note('bx', c1, c2, '9');
+    assert.ok(performance.now() - t0 < 400, `${performance.now() - t0} ms für 9200 neue Zuständigkeiten`);
     clear();
     // Was vermerkt bleibt, ist begrenzt und enthält keine Inhalte
     const long = (n) => wide(...Array.from({ length: 200 }, (_, i) => [`Zeile ${i}`, n < 0 ? '' : `${n}-${i} ` + 'x'.repeat(n % 2 ? 9000 : 100), '', '']));

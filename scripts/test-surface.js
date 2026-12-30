@@ -25,7 +25,7 @@ async function desk() {
   const said = [], offered = [], pending = [];
   const T = (s, ...v) => (Array.isArray(s) ? s.reduce((a, part, i) => a + part + (v[i] ?? ''), '') : s);
   const sent = [], texts = new TextSessions((o) => sent.push(o), () => 1);
-  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert: (el) => sent.push({ op: 'upsert', el }), remove() {}, texts, textSettled: () => app.settled !== false, op() {}, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
+  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert: (el) => sent.push({ op: 'upsert', el }), remove() {}, texts, textSettled: () => app.settled !== false, op() {}, refuses: () => false, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
   const editor = { value: '', style: {}, blur() {} };
   const none = () => {}, same = (x) => x;
   const core = require('./limit-cases').fromCore([

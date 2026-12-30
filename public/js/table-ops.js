@@ -346,9 +346,10 @@
   /** Was eine Änderung (tpatch, tstruct) auf dem Server ungefähr kostet, gezählt in Zellen. Danach teilt der Browser seine Pakete (packets in sync.js), damit
    *  sie unter der Grenze des Servers bleiben (TABLE_WORK in lib/boards.js). Ein Umbau liest alle Texte und Formate, Formeln passt er an. */
   const CHARS_PER_CELL = 32;
+  const OP_COST = 100; // jede Änderung für sich, auch an einer winzigen Tabelle
   function work(t, op) {
     const { rows, cols } = size(t);
-    let n = rows * cols;
+    let n = OP_COST + rows * cols;
     if (op.op === 'tstruct') {
       for (const row of Array.isArray(t.cells) ? t.cells : []) if (Array.isArray(row)) n += formulaChars(row) + row.reduce((sum, v) => sum + (typeof v === 'string' ? v.length : 0), 0) / CHARS_PER_CELL;
     }
@@ -473,24 +474,24 @@
    * Umbauten anderer, die der Absender noch nicht kennt, so wie sie aus seiner Sicht lauten: Seine eigenen hat er berücksichtigt, auch die, aus denen auf
    * dem Server nichts wurde. null: Das lässt sich nicht mehr sagen, etwa weil zu viel geschehen ist.
    * log: [{ seq, by, s, own, sb }]. s: was geschah, als Linien, null: abgelehnt. own: wie der Absender den Umbau schickte, sb: bis wohin er da Bescheid wusste.
-   * whole statt s: Die Tabelle wurde als Ganzes ersetzt, mit lost: Das wurde abgelehnt. from: bis zu dieser Nummer reicht das Verzeichnis nicht zurück.
+   * full: als Ganzes geschickt. whole statt s: Das lässt sich nicht als Umbau sagen, mit lost: Es wurde abgelehnt. from: bis zu dieser Nummer reicht das Verzeichnis nicht zurück.
    * spent.n zählt den Aufwand mit.
    */
   const MAX_OPEN = 400;
   function unknownTo(log, by, sb, from = 0, spent = { n: 0 }) {
     if (sb < from) return null;
     let open = [];
-    for (const e of log) {
+    // Nach einem eigenen ganzen Stand rechnet alles mit ihm: Was davor war, zählt nicht mehr
+    for (const e of log.slice(log.findLastIndex((x) => x.full && x.by === by) + 1)) {
       if (e.whole) {
-        // Eigener ganzer Stand: Er galt, oder (lost) er wurde abgelehnt, und was danach kam, rechnet noch mit ihm
-        if (e.by === by && !e.lost) open = [];
-        else if (e.by === by ? e.seq > sb : !e.lost && e.seq > sb) return null;
+        // Eigener, der abgelehnt wurde (lost): Auch damit rechnet, was danach kam
+        if (e.by === by ? e.seq > sb : !e.lost && e.seq > sb) return null;
       } else if (e.by !== by) {
         if (e.s) open.push({ seq: e.seq, s: e.s });
       } else {
         let { own } = e;
         open = open.filter((f) => f.seq > (e.sb ?? e.seq));
-        spent.n += open.length * (own.gone?.length || 1);
+        for (const f of open) spent.n += (own.gone?.length || 1) * (f.s.gone?.length || 1);
         for (const f of open) [f.s, own] = cross(f.s, own);
         if (!e.s) for (const s of inverse(own)) open.push({ seq: e.seq, s });
         if (open.length > MAX_OPEN) return null; // nur Abgelehntes in Mengen kommt dahin
@@ -555,7 +556,7 @@
   /** Niemand weiß, wohin eine Zelle gewandert ist: Alles gilt als fort */
   const ALL_GONE = { action: 'deleteRows', at: 0, count: MAX_ROWS };
 
-  const api = { asSteps, ALL_GONE, asOne, inverse, relocatePatch, between, lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
+  const api = { asSteps, ALL_GONE, asOne, inverse, relocatePatch, between, lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, OP_COST, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

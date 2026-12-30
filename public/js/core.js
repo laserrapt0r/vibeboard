@@ -1549,6 +1549,7 @@ function tableWhole(cur, next, at = null) {
 export function tableStruct(t, st) {
   const n = TableOps.applyStruct(t, st);
   if (!n) return null;
+  if (app.sync.refuses(t.id)) return n; // gleich hier: Sonst zögen Eingaben mit einem Umbau um, den es nicht gibt
   if (tx) (tx.structs = tx.structs || new Map()).set(t.id, st.at);
   setEl(n, false);
   app.sync.texts.moveCell(t.id, (r, c) => TableOps.mapCell({ op: 'tstruct', ...st }, r, c));
