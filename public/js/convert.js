@@ -1,7 +1,7 @@
 // Elementart umwandeln, Frames aus Formen, Formen in Linien einfügen, Inhalte leeren, Auswahl per Lasso: reine Berechnung ohne Board.
 // Die Bedienung dazu steht in element-tools.js. Die Kennung bleibt überall erhalten: Daran hängen Verbinder, Kommentare und Stimmen.
 import { T } from './i18n.js';
-import { contrastText } from './util.js';
+import { contrastText, attachmentsOf, withoutAttachments } from './util.js';
 import { isIconKey } from './icons.js';
 import { SHAPES, textLayout, shapeTextBox, connectorGeom, projectOnPath, pointAlong, waypointsOf, elBounds, rotOf, rotatePoint, centerOfBox, cornerRadius, isFlipCard, faceOf } from './render.js';
 
@@ -64,6 +64,8 @@ function fromCard(el, lost) {
   const own = Object.keys(el).filter((k) => k.startsWith('cf_'));
   for (const [keys, label] of CARD_FIELDS()) if (keys.some((k) => filled(el[k]) || el[k] === 0)) lost.push(label);
   if (own.some((k) => filled(el[k]))) lost.push(T('Eigene Felder'));
+  if (attachmentsOf(el).length) lost.push(T('Anhänge'));
+  el = withoutAttachments(el);
   const color = el.color && el.color.toLowerCase() !== CARD_COLOR ? el.color : null;
   return { ...without(el, 'title', 'description', 'color', ...CARD_FIELDS().flatMap(([keys]) => keys), ...own), text: wholeText(el), ...(color ? { fill: color } : {}) };
 }

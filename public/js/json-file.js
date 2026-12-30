@@ -1,6 +1,6 @@
 // JSON-Datei eines Boards: Sie enthält die Elemente, nicht alles, was dazugehört. Was fehlt, steht nach dem Export und nach dem Import dabei.
 import { T } from './i18n.js';
-import { h, modal } from './util.js';
+import { h, modal, attachmentsOf } from './util.js';
 
 const lines = {
   docs: (n) => (n === 1 ? T('1 Dokument: Sein Inhalt ließ sich nicht laden') : T`${n} Dokumente: Ihr Inhalt ließ sich nicht laden`),
@@ -19,7 +19,7 @@ const lines = {
 
 /** Was eine Datei mit diesen Elementen nicht enthält */
 export const gapsOf = (elements) => ({
-  files: elements.filter((e) => e.type === 'file' && e.fileId).length,
+  files: elements.reduce((n, e) => n + (e.type === 'file' && e.fileId ? 1 : attachmentsOf(e).length), 0),
   attachments: elements.reduce((n, e) => n + (e.type === 'comment' && Array.isArray(e.thread) ? e.thread.reduce((m, x) => m + (x.images?.length || 0) + (x.voice ? 1 : 0), 0) : 0), 0),
 });
 

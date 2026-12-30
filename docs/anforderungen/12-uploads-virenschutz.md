@@ -10,6 +10,7 @@
     - Vorschaubilder
     - Geändert in 4.1.0: Dateianhänge (PDF, Office, Text), deren PDF-Vorschauen und Bilder in eigenen Vorlagen
     - Geändert in 4.26.0: Bilder in Kommentaren
+    - Geändert in 4.70.0: Dateien und Bilder an Karten ([REQ-PROJ-017](16-projektarbeit.md)), Bilder in der gespeicherten Fassung ohne Begleitdaten
     - Geändert in 4.62.0: Visio-Schablonen für Formenpakete der Administration ([REQ-ADMIN-014](10-administration.md)), im Original vor dem Umwandeln
     - Geändert in 4.42.0: SVG-Dateien für Formenpakete, für die der Administration ([REQ-ADMIN-014](10-administration.md)) und für eigene Formen
       ([REQ-ELEM-044](02-elemente.md)). Geprüft wird jede Originaldatei vor dem Bereinigen, eine nach der anderen. Ist der Scanner nicht erreichbar, endet der Aufruf sofort.
@@ -88,6 +89,7 @@
   - Steckt die Datei in einem privaten Beitrag einer anderen Person, erfährt der Besitzer diesen Grund und kann sie nach dem Aufdecken löschen.
   - Ein Element verweist nur auf Dateien dieses Boards, die die Person sehen darf. Das prüft der Server beim Anlegen und bei jeder Änderung. Ein vorhandenes Element wird weder zur Datei noch von einer Datei zu etwas anderem. Während des Löschens nimmt er keine neuen Verweise auf die Datei an.
   - Geändert in 4.55.1: Eine Datei ohne Element auf dem Board können auch über ihre Kennung nur die hochladende Person, der Besitzer und wer das Element gelöscht hat abrufen. War das gelöschte Element für alle sichtbar, holt es weiterhin zurück, wer bearbeiten darf.
+  - Geändert in 4.70.0: Karten mit der Datei als Anhang ([REQ-PROJ-017](16-projektarbeit.md)) zählen als Fundstelle. Beim Löschen der Datei bleiben sie stehen und verlieren nur den Anhang.
 
 ### REQ-UPL-009 Bilder im Web suchen
 - **Seit:** 4.42.0 · **Priorität:** Kann · **Status:** umgesetzt

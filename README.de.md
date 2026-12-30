@@ -83,7 +83,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | **Quick Connect** | Punkte an einem ausgewählten Element anklicken oder ziehen, um verbundene Elemente zu erzeugen |
 | **Freihand** | Stift, Marker (mit Umschalt gerade), Radierer (wahlweise ganze Striche oder nur Berührtes) |
 | **Frames** | Bereiche bzw. Folien mit Formaten (16:9, 4:3, A4, Quadrat, Smartphone); der Inhalt wandert beim Verschieben mit |
-| **Karten** | Aufgaben mit Beschreibung, Zuständigkeit, Fälligkeitsdatum, Status, Priorität, Story Points, Ticketnummer, Labels und Farbe |
+| **Karten** | Aufgaben mit Beschreibung, Zuständigkeit, Fälligkeitsdatum, Status, Priorität, Story Points, Ticketnummer, Labels, Farbe und angehängten Dateien |
 | **Code-Blöcke** | Quelltext mit Syntaxhervorhebung für 13 Sprachen, Zeilennummern, hellem oder dunklem Schema, Kopieren-Knopf |
 | **Diagramm aus Text** | Fluss-, Sequenz-, Zustands- und Klassendiagramme sowie Datenmodelle (ER) in Mermaid-Schreibweise oder Sequenz-, Klassen-, Aktivitäts-, Zustands-, Komponenten- und Use-Case-Diagramme in einem Teil der PlantUML-Schreibweise eingeben, mit Live-Vorschau; übersprungene Zeilen werden genannt; es entstehen normale, bearbeitbare Formen und Verbindungen |
 | **Tabellen** | Zellen und Bereiche auswählen; Zellen kopieren und einfügen, auch mit Tabellenprogrammen; je Zelle fett, kursiv, unterstrichen, durchgestrichen, Ausrichtung, Schriftgröße, Text- und Zellenfarbe; Zeilen/Spalten an beliebiger Stelle einfügen und löschen; Spaltenbreiten und Zeilenhöhen ziehen; Tastaturbedienung wie in einer Tabellenkalkulation; Spalten als Zahl, Währung, Prozent, Fortschrittsbalken, Datum, Auswahl oder Person, mit Summen und hervorgehobenen Zellen |
@@ -207,6 +207,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Dateianhänge:** PDF, Word, Excel, PowerPoint, OpenDocument, Text, CSV und JSON auf das Board legen; PDFs mit
   Vorschau der ersten Seite und Betrachter (pdf.js), alles mit Virenscan und als Download. Eine Liste zeigt alle Dateien
   des Boards mit Größe, Herkunft und Fundstellen und löscht sie auf Wunsch.
+- **Dateien an Karten:** Dokumente, Bilder, Ton und Video direkt an eine Karte hängen (höchstens 20) und dort öffnen, auch als Betrachter oder Gast. Aus Bildern entfernt der Server Aufnahmeort und Gerät.
 - **Ton und Video:** MP4, WebM, MOV, MP3, M4A, OGG und WAV auf das Board legen und dort abspielen. Nichts startet von selbst und nichts wird umgewandelt: Was läuft, hängt vom Browser ab. Die Rechte gelten für jeden Teil einer Datei neu.
 - **Über Webadresse einfügen:** Der Server lädt ein öffentliches Bild oder Dokument und legt es auf das Board. Standardmäßig aus.
 - **Boards in andere Seiten einbetten:** Ein Board oder einen einzelnen Frame im Intranet zeigen, nur zum Ansehen und ohne Konto, befristbar und jederzeit widerrufbar. Standardmäßig aus; die Administration nennt die erlaubten Seiten.

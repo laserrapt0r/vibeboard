@@ -2,7 +2,7 @@
 import './card-status.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { STATUS, statusOf } from './board-status.js';
-import { esc, FONT, fontOf, fontStack, wrap, fitText, neverFits, measure, shorten, shortenStart, drawn, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
+import { esc, FONT, fontOf, fontStack, wrap, fitText, neverFits, measure, shorten, shortenStart, drawn, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign, attachmentsOf } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_BESIDE, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
@@ -1909,6 +1909,7 @@ function reactionsMarkup(el, env) {
 
 // Dateianhänge: Symbol nach Dateityp
 const FILE_KINDS = { pdf: [T('PDF'), '#e03131'], doc: [T('DOC'), '#1c7ed6'], docx: [T('DOC'), '#1c7ed6'], odt: [T('ODT'), '#1c7ed6'], xls: [T('XLS'), '#2f9e44'], xlsx: [T('XLS'), '#2f9e44'], ods: [T('ODS'), '#2f9e44'], csv: [T('CSV'), '#2f9e44'], ppt: [T('PPT'), '#e8590c'], pptx: [T('PPT'), '#e8590c'], odp: [T('ODP'), '#e8590c'], txt: [T('TXT'), '#495057'], md: [T('MD'), '#495057'], json: [T('JSON'), '#7048e8'],
+  png: [T('BILD'), '#9c36b5'], jpg: [T('BILD'), '#9c36b5'], jpeg: [T('BILD'), '#9c36b5'], gif: [T('BILD'), '#9c36b5'], webp: [T('BILD'), '#9c36b5'],
   mp4: [T('VIDEO'), '#c2255c'], webm: [T('VIDEO'), '#c2255c'], mov: [T('VIDEO'), '#c2255c'], mp3: [T('TON'), '#0c8599'], m4a: [T('TON'), '#0c8599'], ogg: [T('TON'), '#0c8599'], wav: [T('TON'), '#0c8599'] };
 // Zum Abspielen: 'video', 'audio' oder null
 export const mediaKind = (name) => (/\.(mp4|webm|mov)$/i.test(name || '') ? 'video' : /\.(mp3|m4a|ogg|wav)$/i.test(name || '') ? 'audio' : null);
@@ -2263,7 +2264,8 @@ function renderBody(el, env) {
       const dueW = el.due ? measure('📅 00.00.', 12) + 6 : 0;
       const people = assigneesOf(el);
       const peopleW = people.length ? 28 + (people.length - 1) * 16 : 0;
-      const right = x + w - pad - peopleW - dueW;
+      const files = attachmentsOf(el).length, clip = files ? `📎 ${files}` : '', clipW = files ? measure(clip, 12) + 10 : 0;
+      const right = x + w - pad - peopleW - dueW - clipW;
       const chip = (label, bold, minW = 0) => Math.max(minW, measure(label, 11, bold) + 14);
       const pt = el.points !== undefined && el.points !== null && el.points !== '' ? String(el.points).slice(0, 5) : '';
       const prio = own(PRIORITIES, el.priority);
@@ -2291,6 +2293,12 @@ function renderBody(el, env) {
         const ds = new Date(el.due + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit' });
         const overdue = new Date(el.due + 'T23:59') < new Date() && !DONE_RE.test(String(el.status || '').trim());
         out += `<text x="${x + w - pad - (peopleW ? peopleW + 2 : 0)}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="12" text-anchor="end" fill="${overdue ? '#e03131' : '#888888'}">📅 ${ds}</text>`;
+      }
+      // Büroklammer mit Anzahl: Ein Klick zeigt die Dateien, auch beim bloßen Ansehen
+      if (files) {
+        const cx = x + w - pad - peopleW - dueW - clipW;
+        out += `<g class="card-files" data-files="${esc(el.id)}"><title>${esc(files === 1 ? T('1 Anhang ansehen') : T`${files} Anhänge ansehen`)}</title><rect x="${r1(cx)}" y="${fy - 3}" width="${r1(clipW)}" height="24" rx="6" fill="transparent"/>` +
+          `<text x="${r1(cx + 4)}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="12" fill="#495057">${clip}</text></g>`;
       }
       // Mehrere Zuständige überlappen sich, die erste Person steht links vorn
       for (let i = people.length - 1; i >= 0; i--) {

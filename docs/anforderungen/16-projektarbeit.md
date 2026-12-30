@@ -221,3 +221,18 @@
   - Erledigtes (Status der Karte, erledigter Kommentar, erledigter Wert in einer Auswahlspalte der Zeile), schon Überfälliges, archivierte und gelöschte Boards bleiben außen vor.
   - Es gelten Zugriff und Sichtbarkeit zum Zeitpunkt der Erinnerung wie bei REQ-PROJ-015.
   - Gespeichert wird je Erinnerung nur Person, Board, Element, Datum und bei Tabellen eine Prüfsumme der Zeile, höchstens bis 30 Tage nach der Fälligkeit.
+
+### REQ-PROJ-017 Dateien an Karten
+- **Seit:** 4.70.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Unterlagen zu einer Aufgabe hängen direkt an ihrer Karte und lassen sich dort öffnen.
+- **Akzeptanzkriterien:**
+  - Bearbeitende hängen Dateien im Kartendialog, im Fenster „Anhänge“ oder durch Ablegen auf der Karte an. Das wirkt sofort, unabhängig von „Speichern“. Neben eine Karte Gelegtes kommt wie bisher auf das Board, ebenso, was auf einer gesperrten Karte landet.
+  - Erlaubt sind die Dateitypen aus [REQ-ELEM-017](02-elemente.md) und REQ-ELEM-049, dazu PNG, JPEG, GIF und WebP. SVG und animierte PNG lehnt der Server ab. Je Karte sind es höchstens 20 Dateien; Größe, Höchstzahl je Board, Kontingent und Virenscan gelten wie für andere Dateien.
+  - Aus Bildern entfernt der Server Begleitdaten wie Aufnahmeort und Gerät, danach prüft er sie auf Schadsoftware. JPEG-Fotos dreht der Browser vorher aufrecht und verkleinert sie auf höchstens 4096 Bildpunkte je Seite.
+  - Eine Büroklammer auf der Karte nennt die Anzahl. Ein Klick darauf oder das Kontextmenü öffnet die Liste mit Name, Größe und Zeitpunkt, auch für Betrachter und Gäste. Text, Bilder, PDF, Ton und Video zeigt der Browser direkt. Herunterladen lässt sich, was die Kopierregel des Boards erlaubt. Alles geht auch mit der Tastatur.
+  - Hängen mehrere Personen gleichzeitig Dateien an dieselbe Karte, bleibt jede erhalten. Rückgängig holt einen entfernten Anhang zurück.
+  - Name, Typ, Größe und Zeitpunkt setzt der Server aus der gespeicherten Datei. Anhängen lässt sich nur, was die Person sehen darf; Unerlaubtes entfällt einzeln, der Rest der Änderung gilt.
+  - Eine Datei öffnet, wer eine Karte oder Kachel mit ihr sieht. Private Karten und verborgene Bereiche geben weder die Datei noch ihren Namen preis. Einbettungen und Displays zeigen keine Anhänge, die öffentliche Schnittstelle nennt Name, Typ und Größe ohne Abrufadresse.
+  - Duplikate, Versionskopien und Kopien über einen Vorlagenlink bekommen eigene Dateien. Vorlagen, JSON-Dateien und in andere Boards eingefügte Karten enthalten keine; beim Einfügen, beim Export und beim Umwandeln der Karte sagt vibeboard das.
+  - Solange eine Karte, eine Version oder ein aufbewahrtes gelöschtes Element die Datei braucht, bleibt sie. Sonst entfernt der Server sie nach sieben Tagen. Löscht jemand die Datei selbst, bleibt die Karte ohne den Anhang stehen.
+  - Anhängen und Entfernen gelten als Änderung der Karte: Sperren von Ebenen, Moderation und Prüfungen gelten, und eine Genehmigung verfällt.

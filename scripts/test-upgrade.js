@@ -675,6 +675,16 @@ const SEEDS = {
     await c.query(`INSERT INTO board_cleanup (board_id, last_day, moved_to, moved_at) VALUES ('alt54', '2027-01-01', 'trash', now())`);
     await c.query(`DELETE FROM boards WHERE id = 'alt54'`);
     if ((await c.query('SELECT 1 FROM board_cleanup')).rows.length) throw new Error('Ankündigung zum Aufräumen überlebt das Board');
+  },  55: async (c) => {
+    // Dateien an Karten zählen wie Kacheln, in einzelnen Elementen und in Versionen
+    const ids = async (data) => (await c.query('SELECT element_file_ids($1::jsonb) AS f ORDER BY 1', [JSON.stringify(data)])).rows.map((r) => r.f).join();
+    const card = { id: 'k', type: 'card', title: 'K', af_dateiEins1: { name: 'a' }, 'af_datei-zwei_2': { name: 'b' }, cf_abcd: 'x' };
+    const got = [await ids(card), await ids({ id: 'd', type: 'file', fileId: 'kachel12' }), await ids({ id: 'n', type: 'sticky', af_fremd123: {}, fileId: 7 }), await ids([card, { id: 'd', type: 'file', fileId: 'kachel12' }, { id: 'x' }]), await ids([])];
+    const want = ['datei-zwei_2,dateiEins1', 'kachel12', '', 'datei-zwei_2,dateiEins1,kachel12', ''];
+    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`Dateien an Elementen: ${JSON.stringify(got)}`);
+    const { rows: [v] } = await c.query(`INSERT INTO board_versions (board_id, name, data) VALUES ('b1', 'Neu 55', $1) RETURNING file_ids`, [JSON.stringify([card, { id: 'd', type: 'file', fileId: 'dateiEins1' }])]);
+    if (v.file_ids.sort().join() !== 'datei-zwei_2,dateiEins1') throw new Error(`Dateien an Karten in einer Version: ${v.file_ids}`);
+    await c.query(`DELETE FROM board_versions WHERE name = 'Neu 55'`);
   },
 };
 

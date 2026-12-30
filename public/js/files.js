@@ -1,14 +1,15 @@
 // Dateianhänge: hochladen (Werkzeug oder Ablegen auf dem Board), Vorschau der ersten PDF-Seite, Betrachter
-// (PDF über pdf.js, Text direkt, Ton und Video über den Player des Browsers) und Download. Geprüft wird alles auf dem Server (Typ, Größe, Virenscan).
+// (PDF über pdf.js, Text und Bilder direkt, Ton und Video über den Player des Browsers) und Download. Geprüft wird alles auf dem Server (Typ, Größe, Virenscan).
 import { T } from './i18n.js';
-import { h, api, ICONS, toast, modal, personHeader, otherUser, MEDIA_ACCEPT, patientFetch, idleHooks } from './util.js';
-import { app, getEl, act, updateEl, addElements, makeElement, freeCenter, reveal, fitTo, setSelection } from './core.js';
+import { h, api, ICONS, toast, modal, personHeader, otherUser, FILE_ACCEPT, PICTURE_ACCEPT, MEDIA_ACCEPT, MAX_CARD_FILES, attachable, attachmentsOf, patientFetch, idleHooks } from './util.js';
+import { app, getEl, act, updateEl, addElements, makeElement, freeCenter, reveal, fitTo, setSelection, isLocked } from './core.js';
+import { load, encode } from './comment-images.js';
 import { fileKind, fileSize, mediaKind } from './render.js';
 
-const ACCEPT = '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.txt,.md,.csv,.json';
-const accepted = () => ACCEPT + (app.features?.media ? MEDIA_ACCEPT : '');
-const TEXT = /\.(txt|md|csv|json)$/i;
-const fileUrl = (el) => `/api/boards/${encodeURIComponent(app.boardId)}/files/${encodeURIComponent(el.fileId)}`;
+const accepted = () => FILE_ACCEPT + (app.features?.media ? MEDIA_ACCEPT : '');
+export const acceptForCards = () => accepted() + PICTURE_ACCEPT;
+const TEXT = /\.(txt|md|csv|json)$/i, PICTURE = /\.(png|jpe?g|gif|webp)$/i;
+export const fileUrl = (el) => `/api/boards/${encodeURIComponent(app.boardId)}/files/${encodeURIComponent(el.fileId)}`;
 // Zum Anzeigen: gilt auch, wenn das Herunterladen eingeschränkt ist
 const viewUrl = (el) => fileUrl(el) + '/view';
 
@@ -60,6 +61,7 @@ addEventListener('beforeunload', (e) => waiting && e.preventDefault());
 idleHooks.unsaved.push(() => waiting > 0);
 // Was nicht ankam: gesammelt, weil die Meldung zur nächsten Datei die vorige sofort ersetzt
 let failed = [];
+// at: Punkt auf dem Board (fehlt: Mitte der Ansicht) oder { card } mit der Kennung der Karte, an der die Datei hängen soll
 function upload(file, at) {
   waiting++;
   queue = queue.then(() => uploadOne(file, at)).catch((e) => console.error(e)).then(() => {
@@ -76,7 +78,7 @@ function tellFailed(total) {
   failed = [];
   if (!list.length) return;
   const again = list.filter((f) => f.again);
-  const text = total === 1 ? list[0].why : [list.some((f) => f.place) ? T`${list.length} von ${total} Dateien liegen nicht auf dem Board.` : T`${list.length} von ${total} Dateien wurden nicht hochgeladen.`, ...list.slice(0, 3).map((f) => f.why), ...(list.length > 3 ? [T`Und ${list.length - 3} weitere.`] : [])].join(' ');
+  const text = total === 1 ? list[0].why : [list.every((f) => f.at?.card) ? T`${list.length} von ${total} Dateien hängen nicht an der Karte.` : list.some((f) => f.place) ? T`${list.length} von ${total} Dateien liegen nicht auf dem Board.` : T`${list.length} von ${total} Dateien wurden nicht hochgeladen.`, ...list.slice(0, 3).map((f) => f.why), ...(list.length > 3 ? [T`Und ${list.length - 3} weitere.`] : [])].join(' ');
   toast(text, total === 1 && !list[0].place ? 6000 : 30000, again.length ? { label: T('Erneut versuchen'), onClick: () => {
     const parked = again.filter((f) => f.place);
     for (const f of parked) f.place();
@@ -129,7 +131,17 @@ function send(file, progress) {
 async function uploadOne(file, at) {
   const fail = (why, again = false) => failed.push({ file, at, why, again });
   if (app.viewOnly) return fail(T('Du darfst auf diesem Board keine Dateien anhängen.'));
-  if (!/\.[a-z0-9]{1,5}$/i.test(file.name) || !accepted().split(',').some((x) => file.name.toLowerCase().endsWith(x))) {
+  if (at?.card) {
+    if (!attachable(file.name, app.features?.media)) return fail(app.features?.media ? T`„${file.name}“: Dieser Dateityp lässt sich nicht anhängen (PDF, Office, OpenDocument, Text, CSV, JSON, PNG, JPEG, GIF, WebP, MP4, WebM, MOV, MP3, M4A, OGG, WAV).` : T`„${file.name}“: Dieser Dateityp lässt sich nicht anhängen (PDF, Office, OpenDocument, Text, CSV, JSON, PNG, JPEG, GIF, WebP).`);
+    if (attachmentsOf(getEl(at.card)).length >= MAX_CARD_FILES) return fail(T`„${file.name}“: Eine Karte fasst höchstens ${MAX_CARD_FILES} Dateien.`);
+    if (/\.jpe?g$/i.test(file.name)) {
+      try {
+        file = await upright(file);
+      } catch (e) {
+        return fail(`„${file.name}“: ${e.message}`);
+      }
+    }
+  } else if (!/\.[a-z0-9]{1,5}$/i.test(file.name) || !accepted().split(',').some((x) => file.name.toLowerCase().endsWith(x))) {
     return fail(app.features?.media ? T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON, MP4, WebM, MOV, MP3, M4A, OGG, WAV).` : T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON).`);
   }
   const media = mediaKind(file.name);
@@ -177,10 +189,36 @@ async function uploadOne(file, at) {
 
 // Während des Hochladens kann das Bearbeiten gesperrt worden sein: Die Datei ist dann schon gespeichert und lässt sich danach ablegen
 function place(info, at, file) {
+  if (at?.card) return hang(info, at);
   if (app.viewOnly || !placeFile(info, at, file)) return void failed.push({ why: T`„${info.name}“ ist hochgeladen, liegt aber nicht auf dem Board. Vielleicht ist das Bearbeiten gerade gesperrt.`, again: true, place: () => place(info, at, file) });
   const media = mediaKind(info.name);
   toast(media ? T`„${info.name}“ liegt auf dem Board. Ein Doppelklick spielt die Aufnahme ab.` : T`„${info.name}“ liegt auf dem Board.`, media ? 4000 : 2500);
 }
+
+// An die Karte hängen. Sie kann inzwischen gelöscht, gesperrt, umgewandelt oder voll sein: Die Datei ist gespeichert, ein neuer Versuch hängt sie an.
+function hang(info, at) {
+  const el = getEl(at.card);
+  if (app.viewOnly || el?.type !== 'card' || el.hidden || isLocked(el) || attachmentsOf(el).length >= MAX_CARD_FILES) {
+    return void failed.push({ at, why: T`„${info.name}“ ist hochgeladen, hängt aber nicht an der Karte. Vielleicht ist sie gerade gesperrt, gelöscht oder voll.`, again: true, place: () => hang(info, at) });
+  }
+  act(() => updateEl(el.id, { [`af_${info.id}`]: { at: info.at, mime: info.mime, name: info.name, size: info.size } }));
+  toast(T`„${info.name}“ hängt an der Karte.`, 2500);
+}
+
+// Fotos tragen ihre Drehung in den Begleitdaten, die der Server entfernt: Hier steht das Bild aufrecht, bevor es hinausgeht
+const MAX_SIDE = 4096;
+async function upright(file) {
+  const img = await load(file), f = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * f));
+  c.height = Math.max(1, Math.round(img.naturalHeight * f));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new File([await encode(c, 'image/jpeg')], file.name, { type: 'image/jpeg' });
+}
+
+/** Dateien nacheinander hochladen und an diese Karte hängen */
+export const attachFiles = (files, card) => files.forEach((f) => upload(f, { card }));
+app.on('attachFiles', attachFiles);
 
 // Kachel zur gespeicherten Datei anlegen
 function placeFile(info, at, file) {
@@ -204,7 +242,7 @@ async function makePreview(el, file) {
   if (cur) act(() => updateEl(el.id, { preview: true, pages: doc.numPages }));
 }
 
-const picker = h('input', { type: 'file', accept: ACCEPT, multiple: true, style: { display: 'none' } });
+const picker = h('input', { type: 'file', accept: FILE_ACCEPT, multiple: true, style: { display: 'none' } });
 document.body.append(picker);
 picker.addEventListener('change', () => {
   [...picker.files].forEach((f) => upload(f));
@@ -328,13 +366,17 @@ function player(el, kind, fallback) {
   return media;
 }
 
-app.on('openFile', async (id) => {
+app.on('openFile', (id) => {
   const el = getEl(id);
-  if (!el || el.hidden) return;
+  if (el && !el.hidden) showFile(el);
+});
+
+/** Eine Datei ansehen. el: Kachel oder Anhang einer Karte (attachmentsOf) mit fileId, name und size */
+export async function showFile(el) {
   const [label, color] = fileKind(el.name);
   const body = h('div', { class: 'file-viewer' });
   const dl = h('a', { class: 'btn small primary', href: el.fileId ? fileUrl(el) : '#', download: el.name || T('datei') }, h('span', { html: ICONS.download }), T('Herunterladen'));
-  const m = modal(el.name || T('Datei'), h('div', {},
+  modal(el.name || T('Datei'), h('div', {},
     h('div', { class: 'row' }, h('span', { class: 'file-kind', style: { background: color } }, label), h('span', { class: 'muted' }, fileSize(el.size) + (el.pages ? T` · Seiten: ${el.pages}` : '')),
       h('span', { class: 'spacer' }), !el.fileId ? null : app.canCopy ? dl : h('span', { class: 'muted small' }, T('Herunterladen hat der Besitzer eingeschränkt'))),
     body), { wide: true });
@@ -364,19 +406,24 @@ app.on('openFile', async (id) => {
         body.append(c);
       }
       if (doc.numPages > max) body.append(h('p', { class: 'muted pad' }, app.canCopy ? T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten – die vollständige Datei gibt es per Download.` : T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten.`));
+    } else if (PICTURE.test(el.name || '')) {
+      const url = URL.createObjectURL(new Blob([await viewBytes(el)])), done = () => URL.revokeObjectURL(url);
+      const img = h('img', { class: 'comment-image-full', alt: el.alt || el.name });
+      img.src = url;
+      await img.decode().finally(done);
+      body.append(img);
     } else if (TEXT.test(el.name || '')) {
       const txt = decodeText(await viewBytes(el));
       body.append(h('pre', { class: 'file-text' }, txt.slice(0, 200000) + (txt.length > 200000 ? '\n…' : '')));
     } else {
       body.append(h('div', { class: 'file-noprev' }, h('span', { class: 'file-kind big', style: { background: color } }, label),
-        h('p', { class: 'muted' }, converter && !app.viewOnly && OFFICE.test(el.name || '') ? T('Über „Seiten auf das Board legen“ wird die Datei umgewandelt und lässt sich direkt auf dem Board prüfen.') : !app.canCopy ? T('Für Office-Dateien gibt es im Browser keine Vorschau.') : T('Für Office-Dateien gibt es im Browser keine Vorschau. Lade die Datei herunter und öffne sie mit deinem Office-Programm.'))));
+        h('p', { class: 'muted' }, el.type === 'file' && converter && !app.viewOnly && OFFICE.test(el.name || '') ? T('Über „Seiten auf das Board legen“ wird die Datei umgewandelt und lässt sich direkt auf dem Board prüfen.') : !app.canCopy ? T('Für Office-Dateien gibt es im Browser keine Vorschau.') : T('Für Office-Dateien gibt es im Browser keine Vorschau. Lade die Datei herunter und öffne sie mit deinem Office-Programm.'))));
     }
   } catch (e) {
     body.innerHTML = '';
     body.append(h('p', { class: 'muted pad' }, e.told ? e.told : !app.canCopy ? T('Die Vorschau konnte nicht angezeigt werden.') : T('Die Vorschau konnte nicht angezeigt werden. Die Datei lässt sich aber herunterladen.')));
   }
-  void m;
-});
+}
 
 // Kontextleiste: Öffnen und Herunterladen
 app.on('ctxItems', (items, sel, { one }) => {

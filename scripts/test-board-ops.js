@@ -1123,6 +1123,127 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(old[0].fileId && !old[1].fileId && !old[1].preview);
     Object.assign(db, real);
   }
+  /* ---- Dateien an Karten: je Datei ein Feld, alle Angaben vom Server ---- */
+  {
+    const files = require('../lib/files'), publicContent = require('../lib/public-content'), { MAX_CARD_FILES } = require('../lib/sanitize');
+    const facts = (id) => ({ id, by: '2', open: false, name: `${id}.pdf`, mime: 'application/pdf', size: 7, at: 1000 });
+    const real = ({ name, mime, size, at }) => ({ at, mime, name, size });
+    const field = (id) => ({ [`af_${id}`]: real(facts(id)) });
+    const known = (...ids) => new Map(ids.map((id) => [id, facts(id)]));
+    const lie = { name: '<b>falsch</b>.exe', mime: 'text/html', size: -1, at: 9, by: '1' };
+    const b = board([card('k'), card('zu', { x: 5050, y: 10, ...field('datei-geheim') }), frame('bereich', 5000, { concealed: true }), card('fest', { modLock: true, ...field('datei-fest') })]);
+    const ada = { ...person(b, 2, 'editor'), files: known('datei-eins', 'datei-zwei') }, bob = { ...person(b, 3, 'editor'), files: known('datei-geheim', 'datei-eins') }, watch = person(b, 4, 'viewer');
+    const on = (id) => Object.keys(b.elements.get(id)).filter((k) => k.startsWith('af_')).map((k) => k.slice(3)).sort();
+    const add = (who, id, ...fids) => send(b, who, { op: 'patch', id, set: Object.fromEntries(fids.map((f) => [`af_${f}`, lie])) });
+
+    // Zwei Änderungen aus demselben Stand: Beide Anhänge bleiben. Gefälschtes ersetzt der Server und nennt es der Person.
+    const first = add(ada, 'k', 'datei-eins');
+    add(ada, 'k', 'datei-zwei');
+    assert.deepStrictEqual(on('k'), ['datei-eins', 'datei-zwei']);
+    assert.deepStrictEqual(b.elements.get('k')['af_datei-eins'], real(facts('datei-eins')), 'Angaben aus der Datenbank');
+    assert.deepStrictEqual(first.revert[0].el['af_datei-eins'], real(facts('datei-eins')));
+    assert.ok(!/falsch|text\/html/.test(JSON.stringify(watch.res.got)), 'Gefälschtes geht nicht hinaus');
+    send(b, ada, { op: 'patch', id: 'k', set: { 'af_datei-eins': lie } });
+    assert.deepStrictEqual(b.elements.get('k')['af_datei-eins'], real(facts('datei-eins')), 'auch nachträglich nicht zu ändern');
+    // Einer entfernt, der andere ändert etwas anderes
+    send(b, bob, { op: 'patch', id: 'k', set: {}, unset: ['af_datei-zwei'] });
+    send(b, ada, { op: 'patch', id: 'k', set: { title: 'neu' } });
+    assert.ok(on('k').join() === 'datei-eins' && b.elements.get('k').title === 'neu');
+
+    // Rückgängig: wer es entfernte, und wer die Datei darf. Die Datei liegt nun nirgends mehr.
+    const back = (who) => (add(who, 'k', 'datei-zwei'), on('k').includes('datei-zwei'));
+    bob.files = known('datei-zwei', 'datei-geheim');
+    assert.ok(back(bob), 'von allen Gesehenes holt zurück, wer bearbeitet');
+    send(b, bob, { op: 'patch', id: 'k', set: {}, unset: ['af_datei-zwei'] });
+    b.detachedFiles.clear();
+    assert.ok(!back(bob) && back(ada), 'ohne Vermerk nur, wer sie hochlud');
+
+    // Unerlaubtes entfällt einzeln, der Rest derselben Änderung gilt
+    const mixed = send(b, bob, { op: 'patch', id: 'k', set: { title: 'zwei', 'af_datei-geheim': lie, 'af_datei-fremdes': lie } });
+    assert.ok(b.elements.get('k').title === 'zwei' && on('k').join() === 'datei-eins,datei-zwei' && mixed.revert.length === 1 && !mixed.blocked, 'fremde und verborgene Kennung');
+    assert.ok(!boards.mayOpenFile(b, facts('datei-geheim'), '2', 'editor') && boards.mayOpenFile(b, facts('datei-geheim'), '1', 'owner'), 'im verborgenen Bereich öffnet sie auch die hochladende Person nicht');
+    assert.ok(boards.mayOpenFile(b, facts('datei-eins'), '4', 'viewer') && !boards.mayOpenFile(b, facts('datei-lose'), '4', 'viewer'), 'Betrachter öffnen, was an sichtbaren Karten hängt');
+
+    // Nur an Karten, nur gültige Schlüssel
+    const extra = send(b, ada, { op: 'upsert', el: { id: 'zettel', type: 'sticky', x: 0, y: 0, w: 9, h: 9, text: '', z: 1, author: '', 'af_datei-eins': lie } }, { op: 'patch', id: 'k', set: { af_kurz: lie, 'af_datei/../x': lie, 'af_datei-eins2': 'text' } });
+    assert.ok(!('af_datei-eins' in b.elements.get('zettel')) && on('k').length === 2 && !extra.blocked);
+    // Gesperrt und geprüft
+    add(ada, 'fest', 'datei-eins');
+    b.reviewLocks = new Set(['k']);
+    send(b, ada, { op: 'patch', id: 'k', set: {}, unset: ['af_datei-eins'] });
+    assert.ok(on('fest').join() === 'datei-fest' && on('k').length === 2, 'gesperrte und geprüfte Karte bleiben');
+    b.reviewLocks = new Set();
+    // Kommentierende und Ansehende
+    for (const [uid, role] of [[7, 'commenter'], [8, 'viewer']]) add({ ...person(b, uid, role), files: known('datei-eins') }, 'fest', 'datei-eins');
+    assert.deepStrictEqual(on('fest'), ['datei-fest']);
+
+    // Obergrenze: Vorhandenes bleibt, was darüber hinausgeht, entfällt mit Meldung
+    const many = Array.from({ length: MAX_CARD_FILES + 2 }, (_, i) => `datei-viel-${i}`);
+    ada.files = known(...many, 'datei-spaet');
+    send(b, ada, { op: 'upsert', el: card('voll', Object.fromEntries(many.slice(0, MAX_CARD_FILES - 1).map((f) => [`af_${f}`, lie]))) });
+    const over = send(b, ada, { op: 'patch', id: 'voll', set: { title: 'voll', [`af_${many[MAX_CARD_FILES]}`]: lie, 'af_datei-spaet': lie } });
+    assert.ok(on('voll').length === MAX_CARD_FILES && over.blocked === 'cardFiles' && b.elements.get('voll').title === 'voll', `Obergrenze: ${on('voll').length} ${over.blocked}`);
+    send(b, ada, { op: 'patch', id: 'voll', set: { 'af_datei-spaet': lie }, unset: [`af_${many[0]}`] });
+    assert.ok(on('voll').length === MAX_CARD_FILES, 'tauschen geht');
+
+    // Löschen und Umwandeln: Rückgängig bringt die Anhänge zurück
+    ada.files = known('datei-eins', 'datei-zwei');
+    const whole = b.elements.get('k');
+    send(b, ada, { op: 'delete', id: 'k' });
+    b.elements.delete('fest');
+    const other = { ...person(b, 6, 'editor'), files: known('datei-eins', 'datei-zwei') };
+    send(b, other, { op: 'upsert', el: { ...whole } });
+    assert.deepStrictEqual(on('k'), ['datei-eins', 'datei-zwei'], 'gelöschte Karte');
+    send(b, ada, { op: 'upsert', el: { id: 'k', type: 'sticky', x: 0, y: 0, w: 99, h: 99, text: 'neu', z: 1, author: '' } });
+    assert.ok(!Object.keys(b.elements.get('k')).some((k) => k.startsWith('af_')), 'umgewandelt');
+    send(b, other, { op: 'upsert', el: { ...whole } });
+    assert.deepStrictEqual(on('k'), ['datei-eins', 'datei-zwei'], 'Umwandeln rückgängig');
+    // Nach einem Neustart kennt nur noch die Aufbewahrung den Anhang
+    b.deletedMeta.clear();
+    b.detachedFiles?.clear();
+    b.elements.delete('k');
+    boards.rememberDeleted(b, { ...whole }, null, '6');
+    send(b, other, { op: 'upsert', el: { ...whole } });
+    assert.deepStrictEqual(on('k'), ['datei-eins', 'datei-zwei'], 'nach einem Neustart');
+
+    // Datei löschen: Kachel weg, Karte bleibt
+    const db1 = { query: db.query, one: db.one }, gone = [];
+    const rows = ['datei-eins', 'datei-zwei', 'datei-geheim'].map((id) => ({ ...facts(id), created_at: new Date(Date.now() - 3600e3), created_by: '2', display_name: 'P2' }));
+    db.query = async (sql, args) => (/^DELETE FROM board_files/.test(sql) && gone.push(args[1]), { rows: /FROM board_files f/.test(sql) ? rows : [], rowCount: 0 });
+    db.one = async (sql, args) => (/AS kept/.test(sql) ? { kept: false } : /FROM board_files/.test(sql) ? rows.find((r) => r.id === args[1]) || null : null);
+    const who = (uid, role) => ({ uid, role, user: { name: 'P' + uid, color: '#000', clientId: null } });
+    b.elements.set('kachel', { id: 'kachel', type: 'file', x: 0, y: 0, w: 9, h: 9, fileId: 'datei-eins', name: 'x', z: 1, author: '' });
+    assert.deepStrictEqual((await files.list(b, '4', 'viewer')).map((f) => [f.id, f.places]), [['datei-eins', ['k', 'kachel']], ['datei-zwei', ['k']]], 'Liste nennt Karten als Fundstelle, Verborgenes nicht');
+    await files.remove(b, 'datei-eins', who('2', 'editor'), { elements: true });
+    assert.ok(on('k').join() === 'datei-zwei' && !b.elements.has('kachel') && gone.join() === 'datei-eins', 'Karte bleibt ohne den Anhang');
+    b.reviewLocks = new Set(['k']);
+    await assert.rejects(files.remove(b, 'datei-zwei', who('2', 'editor'), { elements: true }), (e) => e.code === 'locked');
+    b.reviewLocks = new Set();
+    assert.deepStrictEqual(on('k'), ['datei-zwei']);
+    b.trash.set('weg', { el: card('weg', field('datei-zwei')) });
+    const { flushBoard } = boards;
+    boards.flushBoard = async () => {};
+    await assert.rejects(files.remove(b, 'datei-zwei', who('2', 'editor'), { elements: true }), (e) => e.code === 'file_needed', 'eben gelöschte Karte');
+    boards.flushBoard = flushBoard;
+    b.trash.clear();
+    // Fehlende Dateien einer Version: Die Karte bleibt
+    db.query = async () => ({ rows: [{ id: 'datei-eins', created_at: new Date() }] });
+    const old = [card('v', { ...field('datei-eins'), ...field('datei-weg') })];
+    await files.dropMissing(b.id, old);
+    assert.ok(old[0]['af_datei-eins'] && !old[0]['af_datei-weg'] && old[0].title === 'v');
+    Object.assign(db, db1);
+
+    // Alte Stände: Was heute verborgen ist, fehlt an der Karte
+    const then = [card('alt', { ...field('datei-zwei'), ...field('datei-geheim') })];
+    const view = (uid, role) => Object.keys(boards.versionView(b, then, uid, role)[0]).filter((k) => k.startsWith('af_')).join();
+    assert.deepStrictEqual([view('4', 'viewer'), view('1', 'owner')], ['af_datei-zwei', 'af_datei-zwei,af_datei-geheim']);
+    // Was das Board verlässt
+    const out = card('aus', { title: 'Aus', cf_abcd: 'x', ...field('datei-zwei') });
+    const { toApi } = require('../lib/api-elements');
+    assert.ok(!/datei-zwei/.test(JSON.stringify(publicContent.shown(out))) && publicContent.copied(out)['af_datei-zwei'], 'Einbettung ohne, Vorlagenlink mit');
+    assert.deepStrictEqual(toApi(out).attachments, [{ name: 'datei-zwei.pdf', mime: 'application/pdf', size: 7 }], 'Schnittstelle ohne Kennung');
+    assert.ok(!/af_|"at"/.test(JSON.stringify(toApi(out))) && !('attachments' in toApi(card('ohne'))));
+  }
   /* ---- Kleine Änderung an großen Elementen: Nur die Felder gehen hinaus ---- */
   {
     const src = 'data:image/png;base64,iVBORw0KGgo' + 'A'.repeat(2 * 1024 * 1024);
@@ -2444,6 +2565,20 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(still('jpeg', jpg).equals(jpg));
     assert.ok(still('jpeg', Buffer.concat([soi, seg(0xe0, 'JFIF\0'), seg(0xe1, 'Exif\0\0GPS'), seg(0xe2, 'MPF\0'), seg(0xfe, 'Notiz'), ...keep, Buffer.from('zweites Bild')])).equals(jpg));
     for (const bad of [jpg.subarray(0, -2), Buffer.concat([soi, eoi]), Buffer.concat([soi, Buffer.from('xx')]), Buffer.concat([soi, Buffer.from([0xff, 0xe1, 0xff, 0xff])]), Buffer.concat([soi, Buffer.from([0xff, 0xe1, 0, 0])])]) assert.strictEqual(still('jpeg', bad), null);
+  }
+
+  /* ---- GIF als Anhang: Begleitdaten fallen weg, die Wiederholung bleibt ---- */
+  {
+    const { gif } = require('../lib/image-meta');
+    const text = (s) => Buffer.concat([Buffer.from([s.length]), Buffer.from(s, 'latin1')]), end = Buffer.from([0]);
+    const ext = (m, ...parts) => Buffer.concat([Buffer.from([0x21, m]), ...parts, end]);
+    const head = Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([1, 0, 1, 0, 0x80, 0, 0, 1, 2, 3, 4, 5, 6])]);
+    const loop = ext(0xff, text('NETSCAPE2.0'), Buffer.from([3, 1, 0, 0])), control = ext(0xf9, Buffer.from([4, 0, 5, 0, 0]));
+    const image = Buffer.concat([Buffer.from([0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2]), Buffer.from([2, 0x44, 1, 0])]), stop = Buffer.from([0x3b]);
+    const clean = Buffer.concat([head, loop, control, image, control, image, stop]);
+    assert.ok(gif(clean).equals(clean));
+    assert.ok(gif(Buffer.concat([head, ext(0xfe, text('Notiz')), loop, ext(0xff, text('XMP DataXMP'), text('Ort')), control, image, ext(1, text('klartext')), control, image, stop, Buffer.from('dahinter')])).equals(clean));
+    for (const bad of [head, Buffer.concat([head, stop]), clean.subarray(0, 40), Buffer.concat([head, Buffer.from('xx')]), Buffer.from('GIF89a'), Buffer.concat([head, image.subarray(0, 9)])]) assert.strictEqual(gif(bad), null);
   }
 
   /* ---- Folgen: Die Antwortzeit verrät nicht, ob gesucht wurde ---- */

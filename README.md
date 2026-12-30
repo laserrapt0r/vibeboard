@@ -81,7 +81,7 @@ All content in the screenshots is sample data.
 | **Quick connect** | Click or drag the dots on a selected element to create connected elements |
 | **Freehand** | Pen, highlighter (straight lines with Shift), eraser (whole strokes or only the part you touch) |
 | **Frames** | Areas or slides with formats (16:9, 4:3, A4, square, smartphone); the content moves along when the frame is moved |
-| **Cards** | Tasks with description, assignee, due date, status, priority, story points, ticket number, labels and color |
+| **Cards** | Tasks with description, assignee, due date, status, priority, story points, ticket number, labels, color and attached files |
 | **Code blocks** | Source code with syntax highlighting for 13 languages, line numbers, light or dark scheme, copy button |
 | **Diagram from text** | Enter flowcharts, sequence, state, class and ER diagrams in Mermaid syntax, or sequence, class, activity, state, component and use case diagrams in a subset of PlantUML, with live preview; skipped lines are listed; the result is normal, editable shapes and connectors |
 | **Tables** | Select cells and ranges; copy and paste cells, also with spreadsheet programs; per cell bold, italic, underline, strikethrough, alignment, font size, text and cell color; insert and delete rows/columns anywhere; drag column widths and row heights; keyboard control like a spreadsheet; columns as number, currency, percent, progress bar, date, selection or person, with totals and highlighted cells |
@@ -206,6 +206,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **File attachments:** Place PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV and JSON files on the board; PDFs
   with a preview of the first page and a viewer (pdf.js), all with virus scan and as a download. A list shows every file on
   the board with its size, origin and places, and lets you delete it.
+- **Files on cards:** Attach documents, images, audio and video directly to a card (up to 20) and open them there, also as a viewer or guest. The server removes location and device details from images.
 - **Audio and video:** Place MP4, WebM, MOV, MP3, M4A, OGG and WAV on the board and play them there. Nothing starts by itself and nothing is converted: what plays depends on the browser. Permissions are checked for every part of a file.
 - **Insert from a web address:** The server fetches a public picture or document and puts it on the board. Off by default.
 - **Embed boards in other pages:** Show a board or a single frame on your intranet, view only and without an account, with expiry and revocable at any time. Off by default; the administration names the allowed sites.

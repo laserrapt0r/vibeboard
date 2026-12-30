@@ -83,7 +83,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | **Conexión rápida** | Haz clic en los puntos de un elemento seleccionado, o arrástralos, para crear elementos conectados |
 | **Mano alzada** | Lápiz, resaltador, borrador (trazos enteros o solo la parte tocada) |
 | **Marcos** | Áreas o diapositivas con formatos (16:9, 4:3, A4, cuadrado, smartphone); el contenido se mueve junto con el marco |
-| **Tarjetas** | Tareas con descripción, responsable, fecha de vencimiento, estado, prioridad, story points, número de ticket, etiquetas y color |
+| **Tarjetas** | Tareas con descripción, responsable, fecha de vencimiento, estado, prioridad, story points, número de ticket, etiquetas, color y archivos adjuntos |
 | **Bloques de código** | Código fuente con resaltado de sintaxis para 13 lenguajes, números de línea, esquema claro u oscuro, botón de copiar |
 | **Diagrama a partir de texto** | Introduce diagramas de flujo, de secuencia, de estados, de clases y entidad-relación en sintaxis Mermaid, o diagramas de secuencia, clases, actividades, estados, componentes y casos de uso en una parte de la sintaxis PlantUML, con vista previa en vivo; se indican las líneas omitidas; el resultado son formas y conectores normales y editables |
 | **Tablas** | Seleccionar celdas y rangos; copiar y pegar celdas, también con programas de hojas de cálculo; por celda negrita, cursiva, subrayado, tachado, alineación, tamaño de letra, color de texto y de celda; insertar y eliminar filas/columnas en cualquier posición; arrastrar anchos de columna y alturas de fila; manejo con el teclado como en una hoja de cálculo; columnas como número, moneda, porcentaje, barra de progreso, fecha, selección o persona, con totales y celdas resaltadas |
@@ -211,6 +211,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Archivos adjuntos:** Coloca en el tablero PDF, Word, Excel, PowerPoint, OpenDocument, texto, CSV y JSON; los PDF con
   vista previa de la primera página y visor (pdf.js), todo con análisis antivirus y como descarga. Una lista muestra todos los archivos del tablero
   con su tamaño, origen y ubicaciones, y permite eliminarlos.
+- **Archivos en tarjetas:** Adjunta documentos, imágenes, audio y vídeo directamente a una tarjeta (hasta 20) y ábrelos allí, también como lector o invitado. El servidor elimina de las imágenes el lugar y el dispositivo.
 - **Audio y vídeo:** Coloca MP4, WebM, MOV, MP3, M4A, OGG y WAV en el tablero y reprodúcelos allí. Nada se inicia solo ni se convierte: lo que se reproduce depende del navegador. Los permisos se comprueban para cada parte del archivo.
 - **Insertar desde una dirección web:** El servidor descarga una imagen o un documento público y lo coloca en el tablero. Desactivado por defecto.
 - **Búsqueda de imágenes (desactivada por defecto):** Busca en Pixabay desde el tablero. El servidor hace las solicitudes con tu propia clave de API y en el tablero queda una copia comprobada.

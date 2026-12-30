@@ -106,7 +106,7 @@ async function imports({ BASE, check, make, db }) {
 
 /* ---- Dateien: Die Frist beginnt mit dem Wegfall des letzten Verweises ---- */
 async function looseFiles({ check, make, db, ownBoard }) {
-  const { cleanup } = require('../lib/files'), p = await make('daten-dateien'), { id } = await ownBoard(p, 'Dateien');
+  const { cleanup, existing } = require('../lib/files'), p = await make('daten-dateien'), { id } = await ownBoard(p, 'Dateien');
   const file = (fid) => db.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data, created_at) VALUES ($1, $2, 'a.pdf', 'application/pdf', 4, 'x', '\\x25504446', now() - interval '30 days')`, [id, fid]);
   // Kennung, mit Stern: vorgemerkt
   const state = async () => (await db.query('SELECT id, loose_since IS NOT NULL AS loose FROM board_files WHERE board_id = $1', [id])).rows.map((r) => r.id + (r.loose ? '*' : '')).sort().join();
@@ -121,6 +121,28 @@ async function looseFiles({ check, make, db, ownBoard }) {
   await db.query(`UPDATE board_files SET loose_since = now() - interval '8 days' WHERE board_id = $1 AND id <> 'benutzt'`, [id]);
   await cleanup();
   check((await state()) === 'benutzt,version*', `Dateien: nach der Frist → ${await state()}`);
+
+  // Anhänge an Karten: Was auf dem Board, in einer Version oder in einem gelöschten Element steht, bleibt
+  const { id: cards } = await ownBoard(p, 'Anhänge');
+  const attach = (fid) => db.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data, created_at, loose_since) VALUES ($1, $2, 'a.pdf', 'application/pdf', 4, 'x', '\\x25504446', now() - interval '30 days', now() - interval '20 days')`, [cards, fid]);
+  const left = async () => (await db.query('SELECT id, loose_since IS NOT NULL AS loose FROM board_files WHERE board_id = $1 ORDER BY id', [cards])).rows.map((r) => r.id + (r.loose ? '*' : '')).join();
+  const card = (name, ...fids) => ({ id: name, type: 'card', title: name, ...Object.fromEntries(fids.map((f) => [`af_${f}`, { at: 1, mime: 'application/pdf', name: 'a.pdf', size: 4 }])) });
+  for (const f of ['anKarte-1', 'anKarte-2', 'geloescht', 'inVersion', 'unbenutzt', 'woanders-']) await attach(f);
+  await db.query('INSERT INTO elements (board_id, id, data) VALUES ($1, $2, $3)', [cards, 'k1', card('k1', 'anKarte-1', 'anKarte-2')]);
+  await db.query('INSERT INTO deleted_elements (board_id, id, type, data) VALUES ($1, $2, $3, $4)', [cards, 'k2', 'card', card('k2', 'geloescht')]);
+  await db.query('INSERT INTO elements (board_id, id, data) VALUES ($1, $2, $3)', [id, 'k3', card('k3', 'woanders-')]); // gleiche Kennung auf einem anderen Board zählt nicht
+  await db.query(`INSERT INTO board_versions (board_id, name, data) VALUES ($1, 'Stand', $2)`, [cards, JSON.stringify([card('k4', 'inVersion')])]);
+  await cleanup();
+  check((await left()) === 'anKarte-1,anKarte-2,geloescht,inVersion*', `Anhänge an Karten: nach dem Aufräumen → ${await left()}`);
+  await db.query(`UPDATE elements SET data = data - 'af_anKarte-2' WHERE board_id = $1 AND id = 'k1'`, [cards]);
+  await cleanup();
+  check((await left()) === 'anKarte-1,anKarte-2*,geloescht,inVersion*', `Anhänge an Karten: entfernter Anhang → ${await left()}`);
+  // Kurz vor dem Aufräumen wieder angehängt, aber noch nicht gespeichert: Die Frist beginnt von vorn
+  await db.query(`UPDATE board_files SET loose_since = now() - interval '8 days' WHERE board_id = $1 AND loose_since IS NOT NULL`, [cards]);
+  await existing(cards, ['anKarte-2'], { used: true });
+  await db.query('DELETE FROM board_versions WHERE board_id = $1', [cards]);
+  await cleanup();
+  check((await left()) === 'anKarte-1,anKarte-2*,geloescht', `Anhänge an Karten: wieder verwendet → ${await left()}`);
 }
 
 /* ---- Einstellungen: alter Stand, mehrere Bereiche, gleichzeitig ---- */

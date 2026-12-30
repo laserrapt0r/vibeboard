@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.70.0] – 2026-12-30
+
+### Hinzugefügt
+- **Dateien an Karten:** Dokumente, Bilder, Ton und Video lassen sich direkt an Karten hängen, im Kartendialog oder durch Ablegen auf der Karte, höchstens 20 je Karte. Eine Büroklammer zeigt die Anzahl, ein Klick darauf die Liste zum Ansehen und Herunterladen, auch für Betrachter und Gäste. Hängen mehrere Personen gleichzeitig etwas an, bleibt alles erhalten.
+- **Öffentliche Schnittstelle:** Karten nennen unter `attachments` Name, Typ und Größe ihrer Dateien, nur zum Lesen.
+
+### Geändert
+- **Dateien eines Boards:** Die Liste nennt auch Karten als Fundstelle. Wird eine Datei dort gelöscht, bleibt die Karte ohne den Anhang stehen.
+
+### Sicherheit
+- **Bilder an Karten:** Der Server entfernt Aufnahmeort, Gerät und andere Begleitdaten und prüft die gespeicherte Fassung auf Schadsoftware. SVG ist nicht erlaubt.
+
+### Hinweis zum Zurückwechseln
+- Ältere Versionen kennen Anhänge an Karten nicht. Läuft nach dem Update wieder eine ältere Version, entfernt sie diese Dateien nach sieben Tagen. Spiele in diesem Fall die Sicherung von vor dem Update ein oder kehre vorher zu 4.70.0 zurück.
+
 ## [4.69.0] – 2026-12-30
 
 ### Hinzugefügt

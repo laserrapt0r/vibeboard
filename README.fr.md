@@ -84,7 +84,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | **Connexion rapide** | Cliquer sur les points d'un élément sélectionné, ou les faire glisser, pour créer des éléments reliés |
 | **Dessin libre** | Stylo, surligneur, gomme (traits entiers ou seulement la partie touchée) |
 | **Cadres** | Zones ou diapositives avec formats (16:9, 4:3, A4, carré, smartphone) ; le contenu suit lors du déplacement |
-| **Cartes** | Tâches avec description, responsable, date d'échéance, statut, priorité, story points, numéro de ticket, étiquettes et couleur |
+| **Cartes** | Tâches avec description, responsable, date d'échéance, statut, priorité, story points, numéro de ticket, étiquettes, couleur et fichiers joints |
 | **Blocs de code** | Code source avec coloration syntaxique pour 13 langages, numéros de ligne, thème clair ou sombre, bouton de copie |
 | **Diagramme à partir d'un texte** | Saisir des organigrammes et des diagrammes de séquence, d'états, de classes et entité-association en syntaxe Mermaid, ou des diagrammes de séquence, de classes, d'activités, d'états, de composants et de cas d'utilisation dans une partie de la syntaxe PlantUML, les lignes ignorées étant indiquées, avec aperçu en direct ; il en résulte des formes et des connecteurs normaux et modifiables |
 | **Tableaux** | Sélectionner des cellules et des plages ; copier et coller des cellules, aussi avec les tableurs ; par cellule gras, italique, souligné, barré, alignement, taille de police, couleur du texte et de la cellule ; insérer et supprimer des lignes/colonnes à n'importe quel endroit ; faire glisser les largeurs de colonne et les hauteurs de ligne ; utilisation au clavier comme dans un tableur ; colonnes en nombre, devise, pourcentage, barre de progression, date, sélection ou personne, avec totaux et cellules mises en évidence |
@@ -214,6 +214,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Pièces jointes :** Déposez sur le tableau des fichiers PDF, Word, Excel, PowerPoint, OpenDocument, texte, CSV et JSON ;
   les PDF avec aperçu de la première page et visionneuse (pdf.js), le tout avec analyse antivirus et en téléchargement. Une liste montre tous les fichiers du
   tableau avec leur taille, leur origine et leurs emplacements, et permet de les supprimer.
+- **Fichiers sur les cartes :** joignez des documents, des images, du son et de la vidéo directement à une carte (20 au maximum) et ouvrez-les sur place, y compris en lecture seule ou en tant qu’invité. Le serveur retire des images le lieu et l’appareil.
 - **Audio et vidéo :** Déposez des fichiers MP4, WebM, MOV, MP3, M4A, OGG et WAV sur le tableau et lisez-les sur place. Rien ne démarre tout seul et rien n'est converti : la lecture dépend du navigateur. Les droits sont vérifiés pour chaque partie d'un fichier.
 - **Insérer depuis une adresse web :** Le serveur télécharge une image ou un document public et le place sur le tableau. Désactivé par défaut.
 - **Recherche d’images (désactivée par défaut) :** cherchez sur Pixabay depuis le tableau. Le serveur envoie les requêtes avec votre propre clé d’API, et une copie vérifiée arrive sur le tableau.

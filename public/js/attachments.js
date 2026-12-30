@@ -28,8 +28,10 @@ app.on('openFiles', () => {
 
   const remove = async (f) => {
     const n = f.places.length;
-    const used = n === 0 ? T('Die Datei liegt zurzeit nicht auf dem Board.') : n === 1 ? T('Das Element mit dieser Datei verschwindet vom Board.') : T`Die ${n} Elemente mit dieser Datei verschwinden vom Board.`;
-    if (!(await confirmDialog(T('Datei löschen'), `${T`„${f.name}“ ist danach für niemanden mehr abrufbar.`} ${used} ${T('Rückgängig holt nur das Element zurück, nicht die Datei. Kopien des Boards behalten ihre eigene Datei.')}`, T('Löschen'), true))) return;
+    const cards = f.places.filter((id) => getEl(id)?.type === 'card').length, tiles = n - cards;
+    const used = n === 0 ? T('Die Datei liegt zurzeit nicht auf dem Board.') : [tiles === 0 ? '' : tiles === 1 ? T('Das Element mit dieser Datei verschwindet vom Board.') : T`Die ${tiles} Elemente mit dieser Datei verschwinden vom Board.`,
+      cards === 0 ? '' : cards === 1 ? T('Die Karte, an der sie hängt, bleibt ohne diesen Anhang stehen.') : T`Die ${cards} Karten, an denen sie hängt, bleiben ohne diesen Anhang stehen.`].filter(Boolean).join(' ');
+    if (!(await confirmDialog(T('Datei löschen'), `${T`„${f.name}“ ist danach für niemanden mehr abrufbar.`} ${used} ${T('Rückgängig holt die Datei nicht zurück. Kopien des Boards behalten ihre eigene.')}`, T('Löschen'), true))) return;
     const call = (force) => api(`${listUrl()}/${encodeURIComponent(f.id)}?elements=${n ? 1 : 0}${force ? '&force=1' : ''}`, { method: 'DELETE' });
     try {
       try {

@@ -154,6 +154,7 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 - `fields` on `card` holds the values of the board's custom fields, for example `{"fields": {"cf_ab12cd34": "High"}}`. `GET /boards/{id}` lists the
   fields in `cardFields` with their type and choices. Values are strings: numbers as `12.5`, dates as `2026-01-31`, choices exactly as listed.
   `PATCH` changes only the fields you name, `null` removes a value. A value that doesn't fit the field returns `400 invalid_field`. Fields can only be set up in the browser.
+- `attachments` on `card` lists the attached files with `name`, `mime` and `size`, read only. It is missing if there are none. Files can only be attached and opened in the browser.
 - `layerId` puts an element on one of the board's `layers`; without it, or after `null`, it is on the base layer. Elements on a locked layer can't be changed, deleted or moved
   there (`409 locked`); unlock the layer in the browser. Whether somebody has hidden a layer in their own view doesn't matter to the API.
 - Deleting an element also deletes the connectors attached to it. The answer lists all deleted ids.

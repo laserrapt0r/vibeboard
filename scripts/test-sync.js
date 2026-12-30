@@ -473,6 +473,11 @@ function rules(m) {
   check('Entwürfe gehen vollständig', q.get('c').op === 'upsert');
   m.enqueue(q, { id: 'a', tags: ['a'] }, { ...base, x: 2 });
   check('entferntes Feld', JSON.stringify(q.get('a').unset) === '["x"]' && !('x' in q.get('a').set));
+  // Dateien an Karten: je Datei ein Feld, so geht nur die eigene Änderung hinaus und keine fremde verloren
+  const file = (name) => ({ at: 1, mime: 'text/plain', name, size: 1 }), k = { id: 'k', type: 'card', af_dateieins: file('a') };
+  const plus = m.diff(k, { ...k, af_dateizwei: file('b') }), minus = m.diff(k, { ...k, af_dateieins: undefined });
+  check('Anhang: nur das eigene Feld', Object.keys(plus.set).join() === 'af_dateizwei' && !plus.unset.length && minus.unset.join() === 'af_dateieins' && !Object.keys(minus.set).length);
+  check('Anhängen und Entfernen gleichzeitig', JSON.stringify([m.applyPatch(m.applyPatch(k, plus), minus), m.applyPatch(m.applyPatch(k, minus), plus)].map((e) => Object.keys(e).sort().join())) === '["af_dateizwei,id,type","af_dateizwei,id,type"]');
   const patch = (set) => m.stamped({ op: 'patch', id: 'a', set, unset: [] });
   const older = patch({ x: 'alt', y: 1 }), newer = patch({ x: 'neu' });
   const retry = new Map([['a', newer]]);

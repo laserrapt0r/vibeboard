@@ -9,6 +9,7 @@ const { Client } = require('pg');
 const credentialCases = require('./credentials-cases');
 const rights = require('./rights-cases');
 const { dataCases } = require('./data-live-cases');
+const { cardFiles } = require('./card-file-cases');
 
 const PORT = Number(process.env.ACCESS_PORT) || 3399;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -6108,6 +6109,7 @@ async function main() {
     // Rechte, die während der Anfrage enden, Kennungen anderer Boards und Einzelfälle
     const tools = { BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PNG, Person, people, ids, list, admin, login, fill, leaks, allowed, check, ownBoard, pollClient, auditEntry };
     await rights.live(tools);
+    await cardFiles(tools);
     await require('./admin-cases')(tools);
     // Administration: Geheimnisse werden auch ihr nicht ausgeliefert
     for (const r of list.filter((x) => x.method === 'GET' && x.pattern.startsWith('/api/admin'))) {

@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, composing, limitField, tellMax, modal, h, textBeforeImage, onceDialog, copyText,
+  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, composing, attachmentsOf, withoutAttachments, attachable, limitField, tellMax, modal, h, textBeforeImage, onceDialog, copyText,
 } from './util.js';
 import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
@@ -3775,7 +3775,7 @@ export function addNextTo(el) {
   const n = { ...clone(el), id: uid(), z: nextZ(), author: app.user.name || '', x: spot.x, y: spot.y, text: '' };
   for (const k of NEXT_DROP) if (k !== 'id' && k !== 'text') delete n[k];
   if (n.type === 'card') {
-    for (const k of Object.keys(n)) if (NEXT_CARD_DROP.includes(k) || k.startsWith('cf_')) delete n[k];
+    for (const k of Object.keys(n)) if (NEXT_CARD_DROP.includes(k) || k.startsWith('cf_') || k.startsWith('af_')) delete n[k];
     n.title = '';
   }
   createAndEdit(n.id, () => {
@@ -4181,6 +4181,11 @@ function onDown(e) {
   const step = e.target.closest && e.target.closest('[data-scale]');
   if (step && e.button === 0 && app.tool === 'select' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !app.touchPick && !app.session.voting?.active) {
     tapLink = { widget: { id: step.dataset.scale, value: Number(step.dataset.value) }, x: e.clientX, y: e.clientY, at: Date.now(), pointer: e.pointerId };
+  }
+  const clip = e.target.closest && e.target.closest('.card-files');
+  if (clip && e.button === 0 && (app.tool === 'select' || app.viewOnly) && !e.shiftKey && !e.ctrlKey && !e.metaKey && !app.touchPick && !app.session.voting?.active) {
+    app.emit('openCardFiles', clip.dataset.files);
+    return;
   }
   const flip = e.target.closest && e.target.closest('.flip-btn');
   if (flip && e.button === 0 && (app.tool === 'select' || app.viewOnly) && !app.session.voting?.active) {
@@ -5573,7 +5578,7 @@ function quickConnect(d, w, target) {
     return;
   }
   // neues Element in Pfeilrichtung (Klick) oder am Ablagepunkt (Ziehen)
-  let copy = { ...clone(src), id: uid(), z: nextZ(), text: '', title: src.type === 'card' ? T('Neue Karte') : src.title, description: '', groupId: undefined, author: app.user.name || '' };
+  let copy = { ...clone(withoutAttachments(src)), id: uid(), z: nextZ(), text: '', title: src.type === 'card' ? T('Neue Karte') : src.title, description: '', groupId: undefined, author: app.user.name || '' };
   for (const k of ['src', 'collapsed', ...ONLY_ORIGINAL]) delete copy[k];
   // Gedrehte Quelle: Die neue Form steht gerade neben ihrer Hülle, die Linie sucht sich die Seiten selbst
   const turned = !!rotOf(src);
@@ -5636,7 +5641,7 @@ stage.addEventListener('dblclick', (e) => {
   if (fh && fh.el.type === 'doc' && !stage.classList.contains('voting')) return app.emit('openDoc', fh.el.id);
   if (fh && fh.el.type === 'synced' && !stage.classList.contains('voting')) return app.emit('openSynced', fh.el.id);
   if (fh && fh.el.type === 'link' && !fh.el.hidden) return e.target.closest?.('.embed-btn') ? undefined : app.emit('openLinkCard', fh.el.id);
-  if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold], .flip-btn, [data-scale]')) return;
+  if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold], .flip-btn, .card-files, [data-scale]')) return;
   if (app.notesOpen && fh && !ownNote(fh.el) && !(fh.el.type === 'frame' && !fh.frameTitle)) {
     if (fh.el.type !== 'comment') explainReadOnly();
     return;
@@ -5829,8 +5834,8 @@ function clipped(data) {
   if (data.origin && data.origin !== location.origin) {
     list = list.map((e) => (e.type !== 'card' ? e : { ...e, assigneeId: undefined, ...(Array.isArray(e.coAssignees) ? { coAssignees: e.coAssignees.map((p) => ({ ...p, id: undefined })) } : {}) }));
   }
-  const kept = list.filter((e) => e.type !== 'file');
-  if (kept.length < list.length) toast(T('Dateien lassen sich nicht in andere Boards kopieren: bitte dort neu hochladen'), 5000);
+  const kept = list.filter((e) => e.type !== 'file').map(withoutAttachments);
+  if (kept.length < list.length || list.some((e) => attachmentsOf(e).length)) toast(T('Dateien lassen sich nicht in andere Boards kopieren: bitte dort neu hochladen'), 5000);
   const ids = new Set(kept.map((e) => e.id));
   // Linien an einer solchen Datei bleiben mit freiem Ende erhalten
   const byId = new Map(list.map((e) => [e.id, e]));
@@ -7354,7 +7359,11 @@ stage.addEventListener('drop', (e) => {
   const files = [...(e.dataTransfer.files || [])];
   // Beitragende legen Notizen an, aber keine Dateien
   if (app.viewOnly && (files.length || !app.notesOpen)) return toast(T('Hier kannst du gerade nichts einfügen'));
-  files.forEach((f, i) => {
+  // Auf eine Karte: Was sich anhängen lässt, hängt danach dort, alles andere kommt wie sonst auf das Board
+  const card = hitInfo(e.target)?.el, onto = card?.type === 'card' && !card.hidden && !app.viewOnly && !isLocked(card) && app.features?.files !== false;
+  const attached = onto ? files.filter((f) => attachable(f.name, app.features?.media)) : [];
+  if (attached.length) app.emit('attachFiles', attached, card.id);
+  files.filter((f) => !attached.includes(f)).forEach((f, i) => {
     if (isImageFile(f)) insertImageFile(f, { x: w.x + i * 40, y: w.y + i * 40 });
     else if (/\.(json|vsdx|drawio)$/i.test(f.name)) app.emit('importFile', f);
     else app.emit('dropFile', f, { x: w.x + i * 240, y: w.y });
