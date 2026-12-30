@@ -399,6 +399,6 @@
   - Standardmäßig aus. Einstellbar sind die Tage ohne Nutzung (30 bis 3650), die Folge (Archiv als Vorgabe, oder Papierkorb), die Tage zwischen Ankündigung und Verschieben (7 bis 60, Vorgabe 14) und der Bereich: alle Boards, ausgewählte Teams oder ausgewählte Vertraulichkeitsstufen. Ohne Auswahl wird die Regel abgelehnt. Werden alle gewählten Teams oder Stufen gelöscht, trifft sie kein Board mehr.
   - Eine Vorschau zeigt auch vor dem Speichern, welche Boards die Regel heute träfe, und nennt bei Ausnahmen den Grund. Sie nennt Namen und Besitzer der Boards, wie die Liste der Boards in der Administration, aber keine Inhalte.
   - Vor dem Speichern einer eingeschalteten Regel nennt eine Rückfrage die Zahl der Boards und beim Papierkorb die endgültige Löschung nach dessen Frist.
-  - Jede Änderung der Regel verwirft alle bisherigen Ankündigungen. Die Hinweisfrist beginnt dann neu.
+  - Jede Änderung der Regel verwirft alle bisherigen Ankündigungen; Meldungen über schon verschobene Boards kommen trotzdem. Die Hinweisfrist beginnt dann neu.
   - Der Lauf findet einmal am Tag ab 7 Uhr statt und verschiebt höchstens 200 Boards am Tag.
   - Änderungen der Regel und Abrufe der Vorschau stehen im Sicherheitsprotokoll.

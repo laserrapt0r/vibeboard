@@ -42,7 +42,9 @@ export async function cleanupSection(all) {
     // Angaben, die der Server sonst auf die nächste erlaubte Zahl brächte
     const wrong = (r) => (r.days && r.days < LEAST ? T`Ein Board gilt frühestens nach ${LEAST} Tagen als unbenutzt.` : '');
 
+    // Die Zahl steht außerhalb des ausgeblendeten Kastens: Sonst sagt ein Vorleseprogramm sie nicht an
     const sum = h('p', { id: 'cleanup-sum', role: 'status' }), result = h('div', { class: 'hidden', id: 'cleanup-result' });
+    const current = () => !!asked && JSON.stringify(asked) === JSON.stringify(rule()); // Inzwischen kann jemand etwas geändert haben
     let asked = null; // die Regel, zu der die Vorschau gehört
     const counts = (r) => [r.affected === 1 ? T('1 Board würde aufgeräumt.') : T`${r.affected} Boards würden aufgeräumt.`,
       r.spared ? (r.spared === 1 ? T('1 weiteres ist unbenutzt, bleibt aber stehen.') : T`${r.spared} weitere sind unbenutzt, bleiben aber stehen.`) : '',
@@ -52,8 +54,8 @@ export async function cleanupSection(all) {
       h('thead', {}, h('tr', {}, [T('Board'), T('Besitzer'), T('Zuletzt benutzt'), T('Folge')].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.map((b) => h('tr', { 'data-why': b.why || '' }, h('td', {}, b.name), h('td', {}, b.owner || h('span', { class: 'muted' }, T('ohne'))), h('td', {}, day(b.usedAt)),
         h('td', {}, b.why ? h('span', { class: 'muted' }, T`bleibt: ${WHY[b.why] || b.why}`) : asked.action === 'trash' ? T('Papierkorb') : T('Archiv')))))) : h('p', { class: 'muted pad' }, T('Kein Board ist so lange unbenutzt.'))),
-    (r) => (sum.textContent = counts(r)));
-    result.append(sum, list.el);
+    (r) => current() && (sum.textContent = counts(r)));
+    result.append(list.el);
 
     const form = h('form', { class: 'form admin-form', id: 'cleanup-form', 'data-stand': stand, onsubmit: async (e) => {
       e.preventDefault();
@@ -70,9 +72,12 @@ export async function cleanupSection(all) {
             c.days ? T('Bisherige Ankündigungen verfallen, wenn sich die Regel ändert.') : ''].filter(Boolean).join(' ');
           if (!(await confirmDialog(next.action === 'trash' ? T('Unbenutzte Boards in den Papierkorb?') : T('Unbenutzte Boards ins Archiv?'), text, c.days ? T('Speichern') : T('Einschalten'), next.action === 'trash'))) return;
         }
-        await api(API, { method: 'PUT', body: { stands: { cleanup: stand }, cleanup: next } });
+        const saved = await api(API, { method: 'PUT', body: { stands: { cleanup: stand }, cleanup: next } });
         toast(T('Einstellungen gespeichert'));
-        draw(await api(API)); // nur dieses Formular: In den übrigen des Bereichs steht womöglich noch etwas
+        // Nur dieses Formular: In den übrigen des Bereichs steht womöglich noch etwas. Ohne neuen Abruf, der nach dem Speichern noch scheitern könnte
+        all.cleanup = next;
+        Object.assign(all.stands, { cleanup: saved.stands.cleanup });
+        draw(all);
         document.getElementById('cleanup-days')?.focus({ preventScroll: true });
       } catch (ex) {
         fail(ex.message);
@@ -84,21 +89,25 @@ export async function cleanupSection(all) {
     h('div', { class: 'form-row' }, h('label', {}, T('Unbenutzt nach so vielen Tagen (0 = aus)'), days), h('label', {}, T('Folge'), action)),
     h('label', {}, T('Tage zwischen Ankündigung und Verschieben (7 bis 60)'), notice),
     h('label', {}, T('Gilt für'), scope), picks.teams.el, picks.classes.el,
-    h('p', { class: 'muted small' }, T('Stehen bleibt immer, was unter Aufbewahrung steht, gerade geöffnet ist, eingebettet ist, auf einem Display läuft, einen gültigen Gast- oder Vorlagenlink hat, Inhalte für andere Boards liefert oder keinen erreichbaren Besitzer hat. In den Papierkorb kommt ein Board nur, wenn die Ankündigung nachweislich angekommen ist: Der Mailserver hat die E-Mail angenommen, oder jemand hat die Liste „Unbenutzte Boards“ geöffnet. Sonst kommt es ins Archiv.')),
+    h('p', { class: 'muted small' }, T('Stehen bleibt immer, was unter Aufbewahrung steht, gerade geöffnet ist, eingebettet ist, auf einem Display läuft, einen gültigen Gast- oder Vorlagenlink hat, Inhalte für andere Boards liefert oder keinen erreichbaren Besitzer hat. In den Papierkorb kommt ein Board nur, wenn der Besitzer selbst die Ankündigung nachweislich bekommen hat: Der Mailserver hat seine E-Mail angenommen, oder er hat die Liste „Unbenutzte Boards“ geöffnet. Sonst kommt es ins Archiv.')),
     err,
     h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')),
       h('button', { type: 'button', class: 'btn', id: 'cleanup-preview', onclick: async () => {
+        if (!form.reportValidity()) return;
         const next = rule();
         const no = next.days ? wrong(next) : T('Gib an, nach wie vielen Tagen ohne Nutzung ein Board als unbenutzt gilt.');
         fail(no);
         if (no) return;
         asked = next;
-        await list.load().then(() => result.classList.remove('hidden'), (e) => fail(e.message));
+        await list.load().then(() => current() && result.classList.remove('hidden'), (e) => fail(e.message));
       } }, T('Vorschau'))));
     form.addEventListener('restored', swap);
     // Eine geänderte Regel träfe andere Boards
-    for (const type of ['input', 'change']) form.addEventListener(type, () => result.classList.add('hidden'));
-    box.replaceChildren(h('h2', { id: 'cleanup-section' }, T('Unbenutzte Boards aufräumen')), form, result);
+    for (const type of ['input', 'change']) form.addEventListener(type, () => {
+      result.classList.add('hidden');
+      sum.textContent = '';
+    });
+    box.replaceChildren(h('h2', { id: 'cleanup-section' }, T('Unbenutzte Boards aufräumen')), form, sum, result);
   }
   draw(all);
   return box;

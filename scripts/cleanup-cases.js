@@ -4,10 +4,9 @@
 const cleanup = require('../lib/board-cleanup');
 const boards = require('../lib/boards');
 
-const day = (n, hour = 9) => {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, hour);
-};
+// Ein Bezugstag für alle Fälle: Beginnt der Test kurz vor Mitternacht, zählt er sonst einen Tag zu viel
+const START = new Date();
+const day = (n, hour = 9) => new Date(START.getFullYear(), START.getMonth(), START.getDate() + n, hour);
 const OFF = { days: 0, action: 'archive', noticeDays: 14, scope: 'all', ids: [] };
 
 function helpers({ admin, make, db, ownBoard }) {
@@ -84,14 +83,17 @@ async function cleanupRule(ctx) {
     const saved = (await admin.json('GET', '/api/admin/settings')).cleanup;
     check(saved.days === 30 && saved.noticeDays === 7 && saved.action === 'archive', `Aufräumen: Grenzen der Regel → ${JSON.stringify(saved)}`);
     await t.put({ days: 180 });
-    const [entry] = (await admin.json('GET', '/api/admin/audit?event=cleanup_rule')).entries;
-    check(entry?.details.before.startsWith('days=30 ') && entry.details.after.startsWith('days=180 action=archive'), `Aufräumen: Regel im Protokoll → ${JSON.stringify(entry?.details)}`);
+    // Einträge ins Protokoll entstehen nach der Antwort
+    check(await ctx.auditEntry(admin, 'cleanup_rule', (e) => e.details.before.startsWith('days=30 ') && e.details.after.startsWith('days=180 action=archive')), 'Aufräumen: Regel fehlt im Protokoll');
     // Nachts nicht, danach genau das eine, jede Person mit einer Meldung, und am selben Tag nicht noch einmal
     await cleanup.run(day(0, 3));
     check(!(await t.noticed(late)), 'Aufräumen: nachts');
     await t.run();
     check((await t.noticed(late)) && !(await t.noticed(soon)) && (await t.state(late)) === 'open', 'Aufräumen: Grenze von 180 Tagen');
+    await db.query(`DELETE FROM settings WHERE key = 'board_cleanup'`);
     await Promise.all([cleanup.run(day(0)), cleanup.run(day(0))]);
+    const { value } = await db.one(`SELECT value FROM settings WHERE key = 'board_cleanup'`);
+    check(value.tries === 1 && value.done, `Aufräumen: zwei Läufe zugleich → ${JSON.stringify(value)}`);
     await t.run();
     check((await t.bell(p, 'board_unused')).length === 1, 'Aufräumen: doppelter Lauf meldet doppelt');
     check((await db.one('SELECT runs FROM board_cleanup WHERE board_id = $1', [late])).runs === 0, 'Aufräumen: derselbe Tag zählt mehrfach');
@@ -118,6 +120,39 @@ async function cleanupRule(ctx) {
   }
 }
 
+/* ---- Genannter Tag: vor und nach dem Lauf, und nach einem Tag ohne Lauf ---- */
+async function cleanupDays(ctx) {
+  const { check } = ctx, t = helpers(ctx);
+  const p = await t.make('aufr-tage');
+  try {
+    const id = await t.old(p, 'Aufr Tage');
+    await t.put({ days: 180 });
+    await t.run();
+    const told = [t.letters[0].boards[0].movesAt], want = (n) => day(n, 7).getTime();
+    const shown = async (n, hour) => {
+      const at = (await cleanup.mine({ id: p.uid }, false, day(n, hour))).boards[0]?.movesAt;
+      told.push(at);
+      return at;
+    };
+    check(told[0] === want(14) && (await shown(0, 9)) === want(14), `Aufräumen: Tag in E-Mail und Liste → ${told.map((x) => new Date(x).toISOString())}`);
+    const wrong = [];
+    for (let n = 1; n <= 14; n++) {
+      if (n === 5) continue; // Der Server steht einen Tag
+      const due = n < 5 ? 14 : 15;
+      if ((await shown(n, 3)) !== want(due)) wrong.push(`${n} vorher`);
+      await t.pass(n, n);
+      if ((await shown(n, 9)) !== want(due)) wrong.push(`${n} nachher`);
+    }
+    check(!wrong.length && (await t.state(id)) === 'open', `Aufräumen: genannter Tag stimmt nicht: ${wrong}`);
+    // Am Morgen des Tages selbst, noch vor dem Lauf
+    check((await shown(15, 3)) === want(15), 'Aufräumen: am letzten Morgen steht der nächste Tag da');
+    await t.pass(15, 15);
+    check((await t.state(id)) === 'archive' && told.every((at) => at <= want(15)), 'Aufräumen: früher verschoben als genannt');
+  } finally {
+    await t.end();
+  }
+}
+
 /* ---- Vom Hinweis bis ins Archiv ---- */
 async function cleanupMoves(ctx) {
   const { check, db, admin } = ctx, t = helpers(ctx);
@@ -134,14 +169,12 @@ async function cleanupMoves(ctx) {
     // Eigene Liste
     const list = async (who) => (await who.json('GET', '/api/cleanup/mine')).boards.map((x) => x.name).sort().join();
     check((await list(p)) === 'Aufr A,Aufr B,Aufr Behalten,Aufr Geändert,Aufr Geöffnet' && (await list(co)) === 'Aufr A' && (await list(ed)) === '' && (await list(admin)) === '', `Aufräumen: eigene Liste → ${await list(p)} | ${await list(co)} | ${await list(ed)} | ${await list(admin)}`);
-    const at = (await p.json('GET', '/api/cleanup/mine')).boards[0].movesAt;
-    check(Math.abs(at - Date.now() - 14 * 86400000) < 2 * 3600000, `Aufräumen: genannter Tag → ${new Date(at).toISOString()}`);
-    // Behalten: Mitbesitzer genügt; Bearbeitende, Fremde und Gäste nicht
+    // Behalten: Bearbeitende und Fremde nicht, Mitbesitzer und Gäste siehe cleanupRights
     const keep = (who, id) => who.call('POST', '/api/boards/bulk', { action: 'keep', ids: [id] });
     const no = await keep(ed, a), stranger = await keep(co, kept);
     check(no.data.done.length === 0 && no.data.refused.length === 1 && stranger.data.done.length === 0 && !stranger.text.includes('Aufr') && (await t.noticed(a)) && (await t.noticed(kept)), `Aufräumen: Behalten ohne Recht → ${no.text} ${stranger.text}`);
     check((await keep(p, kept)).data.done.length === 1 && !(await t.noticed(kept)), 'Aufräumen: Behalten');
-    check((await admin.json('GET', '/api/admin/audit?event=cleanup_kept')).entries.some((e) => e.details.board === kept), 'Aufräumen: Behalten fehlt im Protokoll');
+    check(await ctx.auditEntry(admin, 'cleanup_kept', (e) => e.details.board === kept), 'Aufräumen: Behalten fehlt im Protokoll');
     // Ansehen und Ändern gelten als Nutzung, das Vorschaubild der Übersicht nicht
     const used = async (id) => (await db.one(`SELECT used_at > now() - interval '1 hour' AS now FROM boards WHERE id = $1`, [id])).now;
     await ed.call('GET', `/api/boards/${a}/thumb`);
@@ -269,6 +302,125 @@ async function cleanupTrash(ctx) {
   }
 }
 
+/* ---- Papierkorb nur, wenn der Hauptbesitzer es selbst weiß: Nur er kann es dort zurückholen ---- */
+async function cleanupOwner(ctx) {
+  const { check, db } = ctx, t = helpers(ctx);
+  const [p, silent, locked, co] = [await t.make('aufr-haupt'), await t.make('aufr-unerreicht'), await t.make('aufr-gesperrt2'), await t.make('aufr-mit2')];
+  try {
+    const [known, unknown, gone] = [await t.old(p, 'Aufr bekannt'), await t.old(silent, 'Aufr unerreicht'), await t.old(locked, 'Aufr gesperrt')];
+    for (const id of [known, unknown, gone]) await t.add(id, co, 'owner');
+    t.mail = async (m) => String(m.user.id) !== silent.uid;
+    await t.put({ days: 180, action: 'trash' });
+    await t.run();
+    const list = await co.json('GET', '/api/cleanup/mine');
+    check(list.boards.length === 3 && list.boards.every((b) => b.own === false) && list.trashDays > 0 && (await p.json('GET', '/api/cleanup/mine')).boards[0].own === true, `Aufräumen: Liste unterscheidet Mitbesitzer nicht → ${JSON.stringify(list)}`);
+    await db.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [locked.uid]);
+    await t.pass(1, 14);
+    const states = [await t.state(known), await t.state(unknown), await t.state(gone)].join();
+    check(states === 'trash,archive,archive', `Aufräumen: Papierkorb ohne den Hauptbesitzer → ${states}`);
+    const [mine] = await t.bell(p, 'board_tidied'), theirs = await t.bell(co, 'board_tidied'), inTrash = theirs.find((n) => n.tidied === 'trash');
+    check(mine.own === true && mine.tidied === 'trash' && theirs.length === 2 && inTrash.own === false && inTrash.excerpt === 'Aufr bekannt' && theirs.find((n) => n.tidied === 'archive').excerpt.split(', ').sort().join() === 'Aufr gesperrt,Aufr unerreicht', `Aufräumen: Meldungen an Mitbesitzer → ${JSON.stringify(theirs)}`);
+    const letter = t.letters.find((m) => String(m.user.id) === co.uid && m.kind === 'board_tidied' && m.to === 'trash');
+    check(letter?.own === false && letter.boards.length === 1, 'Aufräumen: E-Mail an Mitbesitzer nicht unterschieden');
+    // Die Bedingung steht auch im UPDATE: Zwischen Auswahl und Verschieben wechselt der Besitzer
+    const late = await t.old(p, 'Aufr Wechsel');
+    await t.add(late, co, 'owner');
+    await t.run(15);
+    await db.query(`UPDATE board_cleanup SET runs = 50, noticed_at = now() - interval '50 days'`);
+    const real = boards.trash;
+    boards.trash = async (id, ...args) => {
+      if (id === late) await db.query('UPDATE boards SET owner_id = $2 WHERE id = $1', [id, silent.uid]);
+      return real(id, ...args);
+    };
+    await t.run(16);
+    boards.trash = real;
+    check((await t.state(late)) === 'open', `Aufräumen: nach Besitzwechsel im Papierkorb → ${await t.state(late)}`);
+  } finally {
+    await t.end();
+  }
+}
+
+/* ---- Meldung nach dem Verschieben: nach einem Abbruch nachgeholt, nie doppelt, nie falsch ---- */
+async function cleanupReport(ctx) {
+  const { check, db, admin } = ctx, t = helpers(ctx);
+  const [p, co, heir] = [await t.make('aufr-abbruch'), await t.make('aufr-abbruch2'), await t.make('aufr-erbin')];
+  const notify = require('../lib/notify'), real = { note: notify.cleanupNote, archive: boards.setArchived };
+  const names = async (who) => (await t.bell(who, 'board_tidied')).map((n) => n.excerpt).sort().join('|');
+  const due = () => db.query(`UPDATE board_cleanup SET runs = 50, noticed_at = now() - interval '50 days', reached = told WHERE moved_to IS NULL`);
+  // Der Server endet, bevor jemand vom Verschieben erfährt. ok: wer seine Meldung noch bekommt
+  const cut = (ok = () => false) => (notify.cleanupNote = async (c, user, m) => {
+    if (m.kind === 'board_tidied' && !ok(String(user.id))) throw new Error('Probe: Abbruch');
+    return real.note(c, user, m);
+  });
+  let n = 0;
+  try {
+    // Zwei Besitzer, einer erfährt es noch
+    const both = await t.old(p, 'Aufr halb');
+    await t.add(both, co, 'owner');
+    await t.put({ days: 180 });
+    await t.run(n);
+    await due();
+    cut((uid) => uid === p.uid);
+    await t.run(++n);
+    check((await t.state(both)) === 'archive' && (await names(p)) === 'Aufr halb' && !(await names(co)) && (await t.noticed(both)), 'Aufräumen: Vermerk weg, bevor alle es wissen');
+    check((await db.query(`SELECT 1 FROM audit_log WHERE event = 'cleanup_moved' AND details->>'board' = $1`, [both])).rows.length === 1, 'Aufräumen: nach einem Abbruch fehlt das Protokoll');
+    notify.cleanupNote = real.note;
+    // Selbst eine abgeschaltete Regel lässt die Meldung nicht verfallen
+    await t.put(OFF);
+    await t.run(++n);
+    await t.run(++n);
+    check((await names(p)) === 'Aufr halb' && (await names(co)) === 'Aufr halb' && !(await t.noticed(both)), `Aufräumen: nachgeholte Meldung → ${await names(p)} / ${await names(co)}`);
+
+    // Zwischen Verschieben und Meldung: zurückgeholt, endgültig gelöscht, neuer Besitzer, von Hand wieder verschoben
+    const [back, erased, passed, again] = [await t.old(p, 'Aufr zurück'), await t.old(p, 'Aufr gelöscht'), await t.old(p, 'Aufr vererbt'), await t.old(p, 'Aufr nochmal')];
+    await t.put({ days: 180, action: 'trash' });
+    await t.run(++n);
+    await due();
+    cut();
+    await t.run(++n);
+    check([await t.state(back), await t.state(erased), await t.state(passed), await t.state(again)].join() === 'trash,trash,trash,trash', 'Aufräumen: Vorbereitung');
+    // Auch der nächste Lauf scheitert: Verschobenes gilt nicht mehr als unbenutzt, der Vermerk bleibt trotzdem
+    await t.run(++n);
+    check(await t.noticed(passed), 'Aufräumen: Vermerk nach zwei Abbrüchen weg');
+    await p.json('POST', `/api/trash/${back}/restore`);
+    await p.json('DELETE', `/api/trash/${erased}`);
+    await db.query('UPDATE boards SET owner_id = $2 WHERE id = $1', [passed, heir.uid]);
+    await p.json('POST', `/api/trash/${again}/restore`);
+    await p.json('DELETE', `/api/boards/${again}`);
+    notify.cleanupNote = real.note;
+    await t.run(++n);
+    await t.run(++n);
+    check((await names(p)) === 'Aufr halb' && (await names(heir)) === 'Aufr vererbt' && (await t.bell(heir, 'board_tidied'))[0].own === true, `Aufräumen: Meldung über inzwischen Verändertes → ${await names(p)} / ${await names(heir)}`);
+    check(!(await db.one('SELECT 1 AS ok FROM board_cleanup WHERE moved_to IS NOT NULL')) && (await t.state(back)) === 'open', 'Aufräumen: Vermerk bleibt liegen');
+
+    // Ein Fehler nach dem Verschieben eines Boards hält die übrigen nicht auf, und auch dieses wird gemeldet
+    const three = [await t.old(co, 'Aufr 1', 303), await t.old(co, 'Aufr 2', 302), await t.old(co, 'Aufr 3', 301)];
+    await t.put({ days: 180 });
+    await t.run(++n);
+    await due();
+    boards.setArchived = async (id, ...args) => {
+      const r = await real.archive(id, ...args);
+      if (id === three[1]) throw new Error('Probe: danach');
+      return r;
+    };
+    await t.run(++n);
+    boards.setArchived = real.archive;
+    check((await names(co)) === 'Aufr 1, Aufr 2, Aufr 3|Aufr halb' && (await Promise.all(three.map(t.state))).join() === 'archive,archive,archive', `Aufräumen: Fehler bei einem Board → ${await names(co)}`);
+    // Die Glocke nennt nur, was noch vorgemerkt ist
+    const [kept, left] = [await t.old(heir, 'Aufr doch'), await t.old(heir, 'Aufr übrig')];
+    await t.run(++n);
+    check((await t.bell(heir, 'board_unused'))[0]?.excerpt === 'Aufr doch, Aufr übrig' || (await t.bell(heir, 'board_unused'))[0]?.excerpt === 'Aufr übrig, Aufr doch', 'Aufräumen: Ankündigung');
+    await heir.json('POST', '/api/boards/bulk', { action: 'keep', ids: [kept] });
+    check((await t.bell(heir, 'board_unused')).map((x) => x.excerpt).join() === 'Aufr übrig', 'Aufräumen: Glocke nennt Behaltenes');
+    await cleanup.touch({ id: left, used_at: new Date(0) });
+    check(!(await t.bell(heir, 'board_unused')).length && (await admin.json('GET', '/api/admin/settings')).cleanup.days === 180, 'Aufräumen: Glocke nennt Benutztes');
+  } finally {
+    notify.cleanupNote = real.note;
+    boards.setArchived = real.archive;
+    await t.end();
+  }
+}
+
 /* ---- Gleichzeitig: Öffnen während des Laufs, Besitzwechsel, Tagesgrenze ---- */
 async function cleanupRaces(ctx) {
   const { check, db } = ctx, t = helpers(ctx);
@@ -300,9 +452,19 @@ async function cleanupRaces(ctx) {
     await dueNow();
     const d = await boards.load(dirty);
     d.metaDirty = true;
-    check((await boards.setArchived(dirty, true, 'true')) === false && (await boards.trash(dirty, null, null, 'true')) === false && d.archived === false, 'Aufräumen: Board mit offenen Änderungen verschoben');
+    check((await boards.setArchived(dirty, true, { where: 'true' })) === false && (await boards.trash(dirty, null, null, { where: 'true' })) === false && d.archived === false, 'Aufräumen: Board mit offenen Änderungen verschoben');
     d.metaDirty = false;
     boards.forget(dirty);
+    // Jemand hat es offen
+    boards.rooms.set(dirty, new Map());
+    check((await boards.setArchived(dirty, true, { where: 'true' })) === false && (await boards.trash(dirty, null, null, { where: 'true' })) === false && (await t.state(dirty)) === 'open', 'Aufräumen: geöffnetes Board verschoben');
+    await dueNow();
+    await t.run(1);
+    check((await t.state(dirty)) === 'open' && !(await t.noticed(dirty)) && (await db.one(`SELECT used_at > now() - interval '1 hour' AS now FROM boards WHERE id = $1`, [dirty])).now, 'Aufräumen: durchgehend geöffnet zählt nicht als Nutzung');
+    boards.rooms.delete(dirty);
+    boards.forget(dirty);
+    await t.age(dirty, 200);
+    await t.run(1);
 
     // Besitzwechsel nach der Ankündigung: Sie beginnt für die neue Person von vorn
     await db.query('UPDATE boards SET owner_id = $2 WHERE id = $1', [dirty, heir.uid]);
@@ -354,9 +516,11 @@ async function cleanupRights(ctx) {
       const r = await who.call('GET', url), rule = await who.call('PUT', '/api/admin/settings', { cleanup: { days: 30 } });
       check(r.status === 403 && rule.status === 403 && !r.text.includes('Aufr'), `Aufräumen: Vorschau oder Regel ohne Administration → ${r.status} ${rule.status}`);
     }
-    const ok = await admin.call('GET', url);
+    const before = Date.now() - 1000, ok = await admin.call('GET', url);
     check(ok.status === 200 && ok.text.includes('Aufr Geheimname') && ok.data.affected >= 1 && ok.data.countedSince > 0, `Aufräumen: Vorschau → ${ok.status}`);
     check((await admin.call('GET', '/api/admin/cleanup/preview?days=0&scope=all')).status === 400 && (await admin.call('GET', '/api/admin/cleanup/preview?days=180')).status === 400, 'Aufräumen: Vorschau ohne Dauer oder Bereich');
+    // Erst wenn der Eintrag da ist, sagt sein Inhalt etwas
+    check(await ctx.auditEntry(admin, 'cleanup_previewed', (e) => Date.parse(e.at) >= before && e.details.count === ok.data.affected), 'Aufräumen: Vorschau fehlt im Protokoll');
     check(!(await admin.json('GET', '/api/admin/audit?event=cleanup_previewed')).entries.some((e) => JSON.stringify(e).includes('Aufr Geheimname')), 'Aufräumen: Protokoll der Vorschau nennt Boards');
     for (const who of [reader, stranger]) {
       const seen = [(await who.call('GET', '/api/cleanup/mine?opened=1')).text, (await who.call('GET', '/api/notifications')).text].join();
@@ -366,6 +530,27 @@ async function cleanupRights(ctx) {
     const keep = await stranger.call('POST', '/api/boards/bulk', { action: 'keep', ids: [id], partial: true }), none = await stranger.call('POST', '/api/boards/bulk', { action: 'keep', ids: ['gibtesnicht'], partial: true });
     check(keep.data.refused[0].error === none.data.refused[0].error && (await t.noticed(id)), `Aufräumen: Behalten verrät fremde Boards → ${keep.text}`);
     check((await admin.json('POST', '/api/boards/bulk', { action: 'keep', ids: [id] })).done.length === 1 && !(await t.noticed(id)), 'Aufräumen: Administration behält');
+    // Mitbesitzer genügt, ein Gast des Boards nicht
+    const both = await t.old(p, 'Aufr gemeinsam'), guest = new ctx.Person('gast');
+    await t.add(both, reader, 'owner');
+    await admin.json('PUT', '/api/admin/settings', { collab: { guestLinks: true } });
+    const { token: invite } = await p.json('POST', `/api/boards/${both}/guest-links`, { role: 'commenter', days: 7 });
+    await guest.json('POST', '/api/guest/join', { token: invite, name: 'Gast', consent: true });
+    // Mit gültigem Gastlink bliebe es ohnehin stehen, darum hier von Hand vorgemerkt
+    await db.query(`INSERT INTO board_cleanup (board_id, last_day) VALUES ($1, '2027-01-01')`, [both]);
+    const asGuest = await guest.call('POST', '/api/boards/bulk', { action: 'keep', ids: [both], partial: true });
+    check(!asGuest.data?.done?.length && (await t.noticed(both)) && !(await guest.call('GET', '/api/cleanup/mine')).text.includes('Aufr'), `Aufräumen: Gast behält → ${asGuest.status} ${asGuest.text}`);
+    check((await reader.json('POST', '/api/boards/bulk', { action: 'keep', ids: [both] })).done.length === 1 && !(await t.noticed(both)), 'Aufräumen: Mitbesitzer kann nicht behalten');
+    // Gerade geöffnet, auch wenn die letzte Nutzung lange zurückliegt
+    const open = await t.old(p, 'Aufr eben offen');
+    await ctx.pollClient(p, `/api/boards/${open}`);
+    await t.age(open, 200);
+    check((await t.why(open)) === 'open', `Aufräumen: geöffnetes Board in der Vorschau → ${await t.why(open)}`);
+    // Die offenen Maßnahmen der vorherigen Retro stehen in der nächsten
+    const [prev, next] = [await t.old(p, 'Aufr Retro 1'), await t.old(p, 'Aufr Retro 2')];
+    await db.query('UPDATE boards SET prev_retro_id = $2 WHERE id = $1', [next, prev]);
+    await p.json('GET', `/api/boards/${next}/previous-actions`);
+    check((await t.why(prev)) === 'fehlt', 'Aufräumen: Vorgängerin einer Retro gilt als unbenutzt');
     // Die öffentliche API zählt als Nutzung
     await admin.json('PUT', '/api/admin/settings', { api: { enabled: true } });
     const { token } = await require('../lib/api-tokens').create(await db.one('SELECT * FROM users WHERE id = $1', [reader.uid]), { name: 'Aufr', scope: 'read' });
@@ -387,16 +572,21 @@ async function cleanupLetter({ check }) {
   settings.mailConfigured = async () => true;
   settings.siteOrigin = async () => 'https://board.test';
   const user = { id: 1, email: 'a@example.org', locale: 'de', notify_email: true };
-  const list = Array.from({ length: 22 }, (_, i) => ({ id: 'b' + i, name: `Board ${i}`, movesAt: new Date(2027, 0, 20) }));
+  const list = Array.from({ length: 22 }, (_, i) => ({ id: 'b' + i, name: `Board ${i}`, own: i !== 3, movesAt: new Date(2027, 0, 20) }));
   try {
     const yes = await notify.cleanupMail({ user, kind: 'board_unused', to: 'trash', boards: list });
     const [, subject, , text, button] = sent[0];
-    check(yes === true && subject === 'Unbenutzte Boards werden bald aufgeräumt' && text[0].includes('Papierkorb') && text[1].raw === '20.01.2027: „Board 0“' && text.some((x) => x.raw === '+2') && button.url === 'https://board.test/#unbenutzt', `Aufräumen: E-Mail → ${JSON.stringify(sent[0]).slice(0, 300)}`);
+    check(yes === true && subject === 'Unbenutzte Boards werden bald aufgeräumt' && text[0].includes('Papierkorb') && text[1].raw === '20.01.2027: „Board 0“' && text.some((x) => x.raw === '+2') && text.includes('Im Papierkorb werden sie nach 30 Tagen endgültig gelöscht.') && text.includes('Bist du nur Mitbesitzer, kann dort nur der Besitzer das Board zurückholen.') && button.url === 'https://board.test/#unbenutzt', `Aufräumen: E-Mail → ${JSON.stringify(sent[0]).slice(0, 300)}`);
     check((await notify.cleanupMail({ user: { ...user, notify_email: false }, kind: 'board_unused', to: 'trash', boards: list })) === false && sent.length === 1, 'Aufräumen: E-Mail trotz Abwahl im Profil');
+    // Danach: Nur der Besitzer findet es im Papierkorb
+    await notify.cleanupMail({ user, kind: 'board_tidied', to: 'trash', own: true, boards: [list[0]] });
+    await notify.cleanupMail({ user, kind: 'board_tidied', to: 'trash', own: false, boards: [list[3]] });
+    const [, his, other] = sent;
+    check(his[3].at(-1).startsWith('Aus dem Papierkorb kannst du sie 30 Tage') && his[4].url.endsWith('/#papierkorb') && !other[4] && other[3].at(-1).startsWith('Nur der Besitzer kann sie') && !other[3].some((x) => String(x).includes('kannst du')), `Aufräumen: E-Mail an Mitbesitzer → ${JSON.stringify(other).slice(0, 400)}`);
   } finally {
     Object.assign(mail, { send: real.send });
     Object.assign(settings, { get: real.get, siteOrigin: real.siteOrigin, mailConfigured: real.mailConfigured });
   }
 }
 
-module.exports = [cleanupRule, cleanupMoves, cleanupSpared, cleanupTrash, cleanupRaces, cleanupRights, cleanupLetter];
+module.exports = [cleanupRule, cleanupDays, cleanupMoves, cleanupSpared, cleanupTrash, cleanupOwner, cleanupReport, cleanupRaces, cleanupRights, cleanupLetter];

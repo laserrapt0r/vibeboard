@@ -8,7 +8,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Hinzugefügt
 - **Unbenutzte Boards aufräumen:** Auf Wunsch kommen Boards, die lange niemand geöffnet oder geändert hat, ins Archiv oder in den Papierkorb. Standardmäßig aus. Die Regel gilt für alle Boards, für einzelne Teams oder für einzelne Vertraulichkeitsstufen. Eine Vorschau zeigt vorher, welche Boards betroffen wären.
-- **Ankündigung vor dem Aufräumen:** Besitzer und Mitbesitzer erfahren mindestens sieben Tage vorher in der Glocke und per E-Mail davon. In der Übersicht stehen die Boards unter „Unbenutzte Boards“ und lassen sich dort einzeln oder alle zusammen behalten.
+- **Ankündigung vor dem Aufräumen:** Besitzer und Mitbesitzer erfahren mindestens sieben Tage vorher in der Glocke und per E-Mail davon. In der Übersicht stehen die Boards unter „Unbenutzte Boards“ und lassen sich dort einzeln oder alle zusammen behalten. In den Papierkorb kommt ein Board nur, wenn sein Besitzer die Ankündigung nachweislich bekommen hat, sonst ins Archiv.
 
 ### Geändert
 - **Letzte Nutzung:** vibeboard speichert je Board, wann es zuletzt benutzt wurde, nicht von wem. Für bestehende Boards beginnt die Zählung mit diesem Update.

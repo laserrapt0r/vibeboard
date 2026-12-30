@@ -386,6 +386,7 @@ function card(b, { pick = false } = {}) {
 
 /* ---------------- Navigation: Alle, Meine, Geteilt, Ordner, Teams ---------------- */
 
+const address = (v) => HASH[v.kind] || (v.kind === 'workspace' ? '/#arbeitsbereich-' + v.id : '/');
 function setView(v) {
   view = v;
   // Sonst stünden unter der neuen Auswahl weiter die Suchergebnisse
@@ -396,7 +397,7 @@ function setView(v) {
   }
   selection.ids.clear();
   if (v.kind !== 'unused') savePref('dashView', v); // nur vorübergehend da
-  history.replaceState(null, '', HASH[v.kind] || (v.kind === 'workspace' ? '/#arbeitsbereich-' + v.id : '/'));
+  history.replaceState(null, '', address(v));
   render();
   scrollTo({ top: 0 });
   if (v.kind === 'unused') refreshUnused();
@@ -1168,6 +1169,8 @@ function renderBanner(text) {
 }
 
 document.getElementById('dash-search').addEventListener('input', () => {
+  // Statt der Ansicht stehen die Treffer da. Ohne ihre Adresse führt ein erneuter Aufruf wieder zu ihr
+  history.replaceState(null, '', searchValue() && !BOARD_VIEWS.has(view.kind) ? '/' : address(view));
   render();
   searchContents();
 });
@@ -1206,7 +1209,14 @@ document.getElementById('dash-dark').addEventListener('click', (e) => menu(e.cur
 document.getElementById('dash-all-templates').addEventListener('click', openAllTemplates);
 window.addEventListener('hashchange', () => {
   const kind = LINKED[location.hash], invited = location.hash === '#einladungen';
-  if (kind) setView({ kind });
+  if (kind) {
+    document.getElementById('dash-search').value = ''; // Ein Suchwort stünde vor dem, wohin der Verweis führt
+    searchContents();
+    setView({ kind });
+    // Was dorthin kam, kann neuer sein als der letzte Abruf
+    if (kind === 'trash') loadTrash(true);
+    if (kind === 'archive') load(true);
+  }
   if (linkedWorkspace()) setView({ kind: 'workspace', id: linkedWorkspace() });
   if (invited) loadInvitations();
 });

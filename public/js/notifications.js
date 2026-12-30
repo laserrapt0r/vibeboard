@@ -5,7 +5,7 @@ import { popover, closePop } from './menu.js';
 
 const KIND = { board_news: T('hat eine Statusmeldung geschrieben'), review: T('bittet dich um eine Prüfung'), review_result: T('hat über deine Prüfung entschieden'), review_approved: T('hat deine Prüfung genehmigt'), review_rejected: T('hat deine Prüfung abgelehnt'), review_changes: T('hat deine Prüfung mit Änderungen angenommen'), review_due: T('Die Frist für deine Prüfung ist abgelaufen'), mention: T('hat dich erwähnt'), mention_all: T('hat alle auf dem Board erwähnt'), mention_text: T('hat dich auf dem Board erwähnt'), reply: T('hat geantwortet'), chat_mention: T('hat dich im Board-Chat erwähnt'), chat_reply: T('hat dir im Board-Chat geantwortet'), comment: T('hat einen Kommentar geschrieben'), task: T('hat dir einen Kommentar zugewiesen'), assigned: T('hat dich als zuständig eingetragen'), due_soon: T('Bald fällig: Du bist zuständig'), team_invite: T('lädt dich in ein Team ein'), board_shared: T('hat ein Board mit dir geteilt'), board_owner: T('hat dir ein Board übertragen'), access_request: T('bittet um Zugriff auf ein Board'), access_granted: T('hat deine Zugriffsanfrage angenommen'), access_denied: T('Deine Zugriffsanfrage wurde abgelehnt'), board_changes: T('– neue Änderungen auf dem Board'), workspace_access: T('hat mehr Zugriff auf deine Boards gegeben') };
 // Aufräumen unbenutzter Boards: kommt vom Server, nicht von einer Person
-const CLEANUP = { board_unused: () => T('werden bald aufgeräumt'), board_tidied: (n) => (n.tidied === 'trash' ? T('liegen jetzt im Papierkorb') : T('liegen jetzt im Archiv')) };
+const CLEANUP = { board_unused: () => T('werden bald aufgeräumt'), board_tidied: (n) => (n.tidied === 'trash' && !n.own ? T('liegen jetzt beim Besitzer im Papierkorb, nur er kann sie zurückholen') : n.tidied === 'trash' ? T('liegen jetzt im Papierkorb') : T('liegen jetzt im Archiv')) };
 const says = (n) => CLEANUP[n.kind]?.(n) || KIND[n.kind] || '';
 const WS_ROLE = { viewer: T('Ansehen'), commenter: T('Kommentieren'), editor: T('Bearbeiten'), manager: T('Verwalten') };
 // Abonnierte Boards nennen mehrere Personen: „Anna, Ben +2“
@@ -91,11 +91,14 @@ export function bellButton({ open } = {}) {
   return b;
 }
 
-// Team-Einladungen werden auf der Startseite angenommen oder abgelehnt
-export function openTeamInvite() {
-  if (location.pathname === '/' && location.hash === '#einladungen') window.dispatchEvent(new HashChangeEvent('hashchange'));
-  else location.href = '/#einladungen';
+// Ansicht der Startseite, auch wenn die Adresse schon dort steht
+function goHome(hash) {
+  if (location.pathname === '/' && location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+  else location.href = '/' + hash;
 }
+
+// Team-Einladungen werden auf der Startseite angenommen oder abgelehnt
+export const openTeamInvite = () => goHome('#einladungen');
 
 // Zum Arbeitsbereich, oder zum Teilen-Dialog eines eigenen Boards darin, wenn die Person dort nicht Mitglied ist
 export function openWorkspaceNotice({ workspace: w }) {
@@ -106,7 +109,9 @@ export function openWorkspaceNotice({ workspace: w }) {
 // Die Liste zum Behalten, danach Archiv oder Papierkorb. Liefert, ob die Meldung dazu gehört.
 export function openCleanup(n) {
   if (!CLEANUP[n.kind]) return false;
-  location.href = n.kind === 'board_unused' ? '/#unbenutzt' : n.tidied === 'trash' ? '/#papierkorb' : '/#archiv';
+  // Mitbesitzer sehen das Board im Papierkorb nicht
+  if (n.kind === 'board_tidied' && n.tidied === 'trash' && !n.own) toast(T('Nur der Besitzer kann sie aus dem Papierkorb zurückholen. Bitte wende dich an ihn, wenn ihr sie noch braucht.'), 9000);
+  else goHome(n.kind === 'board_unused' ? '#unbenutzt' : n.tidied === 'trash' ? '#papierkorb' : '#archiv');
   return true;
 }
 
