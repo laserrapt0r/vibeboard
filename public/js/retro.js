@@ -187,7 +187,7 @@ function openStart() {
   const hasPrev = !!app.prevRetro;
   const checks = Object.entries(STEPS).map(([id, s]) => {
     const cb = h('input', { type: 'checkbox', value: id, checked: id !== 'review' || hasPrev });
-    return { id, cb, el: h('label', { class: 'check' }, cb, `${s.icon} ${s.label}`, id === 'review' && !hasPrev ? h('span', { class: 'muted small' }, T(' (keine frühere Retro verknüpft)')) : null) };
+    return { id, cb, el: h('label', { class: 'check' }, cb, h('span', {}, `${s.icon} ${s.label}`, id === 'review' && !hasPrev ? h('span', { class: 'muted small check-note' }, T(' (keine frühere Retro verknüpft)')) : null)) };
   });
   const anon = h('input', { type: 'checkbox', checked: true });
   const num = (v, max = 60) => h('input', { type: 'number', min: 0, max, value: v, style: { width: '70px' } });

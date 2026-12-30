@@ -15,8 +15,8 @@ test namespace first.
 ## Install
 
 ```bash
-docker build -t registry.example.org/vibeboard:4.71.7 .
-docker push registry.example.org/vibeboard:4.71.7
+docker build -t registry.example.org/vibeboard:4.71.8 .
+docker push registry.example.org/vibeboard:4.71.8
 
 kubectl create namespace vibeboard
 kubectl -n vibeboard create secret generic vibeboard-secrets \
