@@ -1559,6 +1559,9 @@ html.dark .poll-cloud { color: #b197fc; }
 .action-row.done .action-title { text-decoration: line-through; color: var(--muted); }
 .side-sub { padding: 10px 12px 4px; font-size: 13px; border-top: 1px solid var(--border); margin-top: 8px; }
 .summary-text { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; min-height: 260px; }
+.check-grid .check { align-items: baseline; } /* zweizeilige Einträge: Kästchen und Nachbar stehen neben der ersten Zeile */
+.check-grid .check input { position: relative; top: 2px; }
+.check-note { display: block; }
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; }
 
 /* Schlagwörter, Filter, Reaktionen */

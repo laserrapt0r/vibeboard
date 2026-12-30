@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.71.8] – 2026-12-30
+
+### Behoben
+- **Retro-Ablauf starten:** Beim Schritt „Rückblick“ steht der Name wieder neben dem Symbol und der Hinweis „keine frühere Retro verknüpft“ darunter.
+
 ## [4.71.7] – 2026-12-30
 
 ### Behoben
