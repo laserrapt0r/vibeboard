@@ -976,7 +976,7 @@ async function inMemory({ board, person, send, card, frame }) {
     const activity = require('../lib/activity'), clock = Date.now, S = 'Idee', anonym = { op: 'privateMode', active: true, anonymous: true }, offen = { ...anonym, anonymous: false };
     const note = (id, text, x = 0) => ({ op: 'upsert', el: { id, type: 'sticky', x, y: 0, w: 50, h: 50, text, z: 1, author: '' } });
     await activity.flush(); // Der Takt speichert die Puffer aller Boards: Was frühere Prüfungen hinterließen, soll nicht dazwischenkommen
-    let table, meldungen, wait, failing, disk = new Map(), asked = null, written = null;
+    let table, meldungen, wait, failing, disk = new Map(), asked = null, written = null, pending = new Set(), busy = 0; // pending: Tabelle anon_pending
     const answer = async (sql, args) => {
       if (/INSERT INTO board_activity/.test(sql)) {
         const rows = args[1].map((uid, i) => ({ id: table.length + 1 + i, board_id: args[0], user_id: uid, user_name: args[2][i], user_color: args[3][i], kind: args[4][i], element_id: args[5][i], label: args[7][i], count: args[8][i], at: new Date() }));
@@ -985,19 +985,24 @@ async function inMemory({ board, person, send, card, frame }) {
         return { rows: rows.map((r, i) => ({ n: i + 1, id: r.id })) };
       }
       if (/^UPDATE board_activity a SET count/.test(sql)) args[0].forEach((id, i) => Object.assign(table.find((r) => r.id === id), { count: args[1][i], label: args[2][i] }));
+      if (/^UPDATE board_activity SET user_id = NULL|INTO anon_pending/.test(sql) && failing-- > 0) throw Object.assign(new Error('Absicht'), { code: '57P01' });
+      if (/INTO anon_pending/.test(sql)) args[1].forEach((id) => pending.add(`${args[0]}|${id}`));
+      if (/^DELETE FROM anon_pending/.test(sql)) args[1].forEach((id) => pending.delete(`${args[0]}|${id}`));
+      if (/^SELECT board_id, array_agg.* FROM anon_pending/.test(sql)) return { rows: [...new Set([...pending].map((x) => x.split('|')[0]))].map((id) => ({ board_id: id, ids: [...pending].filter((x) => x.startsWith(id + '|')).map((x) => x.split('|')[1]) })) };
+      const nameless = (r) => pending.has(`${r.board_id}|${r.element_id}`);
       if (/^UPDATE board_activity SET user_id = NULL/.test(sql)) {
-        if (failing-- > 0) throw Object.assign(new Error('Absicht'), { code: '57P01' });
         for (const r of table) if (args[1].includes(r.element_id)) Object.assign(r, { user_id: null, user_name: args[2], user_color: args[3] });
       }
       if (/^UPDATE notifications SET actor_id = NULL/.test(sql)) for (const m of meldungen) if (args[1].includes(m.element_id)) Object.assign(m, { actor_id: null, actor_name: args[2] });
       if (/INSERT INTO elements/.test(sql)) for (const el of args.length === 2 ? JSON.parse(args[1]) : [JSON.parse(args[2])]) disk.set(el.id, el);
-      const found = /FROM board_activity/.test(sql) ? table.filter((r) => r.board_id === args[0]).map((r) => ({ ...r })) : /FROM notifications n LEFT JOIN/.test(sql) ? meldungen.map((m) => ({ ...m })) : [];
+      const found = /FROM board_activity/.test(sql) ? table.filter((r) => r.board_id === args[0]).map((r) => ({ ...r, nameless: nameless(r) })) : /FROM notifications n LEFT JOIN/.test(sql) ? meldungen.map((m) => ({ ...m, nameless: nameless(m) })) : [];
       if (found.length) await asked?.();
       return { rows: found, rowCount: 0 };
     };
     // Fiele der Server jetzt aus: Steht ein Beitrag schon als anonym in der Datenbank, nennt sein Verlauf dort auch niemanden mehr
     const leaks = []; // Ein Fehler von hier aus landete nur in der Rückfallebene des Speicherns, darum gesammelt
-    const crash = () => leaks.push(...table.filter((r) => disk.get(r.element_id)?.anon && r.user_name !== 'Anonym').map((r) => r.element_id));
+    // Vorgemerktes gilt als namenlos. Während einer Transaktion gilt der Stand davor, geprüft wird erst danach: Dazwischen speichert der Takt vielleicht anderes.
+    const crash = () => busy || leaks.push(...table.filter((r) => disk.get(r.element_id)?.anon && r.user_name !== 'Anonym' && !pending.has(`${r.board_id}|${r.element_id}`)).map((r) => r.element_id));
     const query = async (sql, args) => {
       const res = await answer(sql, args);
       crash();
@@ -1006,16 +1011,20 @@ async function inMemory({ board, person, send, card, frame }) {
     };
     const tx = async (fn) => {
       const before = new Map(disk);
+      busy++;
       try {
         await fn({ query: answer });
       } catch (e) {
         disk = before;
         throw e;
+      } finally {
+        busy--;
+        crash();
       }
-      crash();
     };
     Object.assign(db, { one: async () => null, query, tx });
     const world = () => {
+      pending.clear();
       [table, disk, asked, written, meldungen, wait, failing] = [[], new Map(), null, null, [{ element_id: 'k', actor_id: '2', actor_name: 'P2' }, { element_id: 'fremd', actor_id: '2', actor_name: 'P2' }], null, 0];
       const b = board([]);
       return { b, own: person(b, 1, 'owner'), ed: person(b, 2, 'editor'), three: person(b, 3, 'editor') };
@@ -1078,7 +1087,7 @@ async function inMemory({ board, person, send, card, frame }) {
       const { b, own, ed } = world();
       send(b, ed, note('k', ''), note('fremd', 'x', 900));
       await later(b);
-      failing = 2;
+      failing = 3; // gesammelt, einzeln und das Vormerken
       send(b, own, anonym);
       send(b, ed, note('k', S));
       assert.deepStrictEqual(await said(b, 'k'), ['- Anonym created 1'], 'Verlauf vor dem Speichern');
@@ -1088,6 +1097,35 @@ async function inMemory({ board, person, send, card, frame }) {
       await boards.flushBoard(b.id);
       assert.ok(stored(b, 'k').join() === '- Anonym #868e96 created 1' && !b.newAnon.size, `nach dem Ausfall ${stored(b, 'k')}`);
       assert.deepStrictEqual(leaks, [], 'Ausfall: nach einem Absturz anonym gespeichert, der Verlauf aber mit Namen');
+      b.removed = true;
+    }
+    // Misslingt allein das Entfernen der Namen, und das dauerhaft: Der Beitrag ist gespeichert, niemand sieht die Namen, auch nach einem Neustart, und sie werden nachgeholt
+    {
+      const { b, own, ed } = world(), id = b.id;
+      send(b, ed, note('k', ''), note('fremd', 'x', 900));
+      await later(b);
+      send(b, own, anonym);
+      send(b, ed, note('k', S));
+      const { query: usual, tx: whole } = db;
+      let broken = true;
+      const guard = (q) => async (sql, args) => {
+        if (broken && /^UPDATE board_activity SET user_id = NULL/.test(sql)) throw Object.assign(new Error('Absicht'), { code: '57014' });
+        return q(sql, args);
+      };
+      Object.assign(db, { query: guard(usual), tx: (fn) => whole((c) => fn({ query: guard(c.query) })) });
+      await boards.flushBoard(id);
+      assert.ok(disk.get('k')?.text === S && !b.saveFailed && b.savedSeq === b.seq && !b.dirty.size && !b.metaDirty, `Namen bleiben: Beitrag nicht gespeichert ${JSON.stringify([disk.get('k'), b.saveFailed])}`);
+      assert.ok(stored(b, 'k')[0].startsWith('2 P2') && pending.has(`${id}|k`), 'Namen bleiben: vorgemerkt');
+      boards.cache.delete(id); // wie nach einem Neustart
+      const names = async () => [await said(b, 'k'), await said(b, 'fremd')], want = [['- Anonym created 1'], ['2 P2 created 1']];
+      assert.deepStrictEqual(await names(), want, 'Namen bleiben: Verlauf');
+      await activity.catchUp();
+      assert.ok(stored(b, 'k')[0].startsWith('2 P2') && pending.size === 1, 'Namen bleiben: weiter vorgemerkt');
+      broken = false;
+      await activity.catchUp();
+      assert.ok(stored(b, 'k').join() === '- Anonym #868e96 created 1' && !pending.size, `Namen bleiben: nachgeholt ${stored(b, 'k')}`);
+      assert.deepStrictEqual([await names(), leaks], [want, []], 'Namen bleiben: danach');
+      Object.assign(db, { query: usual, tx: whole });
       b.removed = true;
     }
     // Wird das Speichern fertig, während der Verlauf oder die Meldungen abgefragt sind, tragen die Zeilen noch Namen. Hinaus gehen sie ohne.
@@ -1126,7 +1164,7 @@ async function inMemory({ board, person, send, card, frame }) {
         wait = new Promise((done) => { release = done; });
         running = activity.flush(b.id);
         await new Promise((done) => setImmediate(done));
-      } else failing = how === 'einzeln' ? 1 : 2;
+      } else failing = how === 'einzeln' ? 1 : 3;
       send(b, ed, note('k', S), { op: 'patch', id: 'k2', set: { x: 301 } }, { op: 'patch', id: 'fremd', set: { x: 902 } });
       const second = () => { written = null; send(b, ed, note('k2', S, 301), { op: 'patch', id: 'fremd', set: { x: 903 } }); };
       if (!running) written = second;
@@ -1609,11 +1647,44 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
       await send(editor, e1, { ...start, anonymous: false }, text('v-version'));
       check(await until(async () => (await rows('v-version')).some((r) => r.user_id)), 'Anonym durch Wiederherstellen: Aufbau');
       const version = (await owner.json('POST', `${url}/versions`, { label: 'Privat mit Namen' })).id;
-      await owner.json('POST', `${url}/versions/${version}/restore`, {});
+      await db.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, element_id, excerpt) VALUES ($1, $2, 'assigned', $1, 'Benannt', 'v-version', 'x')`, [uid, id]);
+      // Mitten im Wiederherstellen fragt jemand den Verlauf und die Meldungen ab. Eine Sperre hält es an: Neues steht schon in der Transaktion, sie ist noch offen.
+      let restoring;
+      await db.tx(async (c) => {
+        await c.query(`SELECT 1 FROM board_activity WHERE board_id = $1 AND element_id = 'v-version' FOR UPDATE`, [id]);
+        restoring = owner.json('POST', `${url}/versions/${version}/restore`, {});
+        const waiting = async () => (await db.query(`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE board_activity SET user_id = NULL%'`)).rows.length;
+        check(await until(waiting), 'Verlauf während des Wiederherstellens: Aufbau');
+        const now = await story('v-version'), bell = (await editor.json('GET', '/api/notifications')).items.filter((n) => n.elementId === 'v-version').map((n) => n.actor);
+        check(now.length && now.every(([u, n]) => u === null && n === 'Anonym'), `Verlauf während des Wiederherstellens: ${JSON.stringify(now)}`);
+        check(bell.join() === 'Anonym', `Meldungen während des Wiederherstellens: ${JSON.stringify(bell)}`);
+      });
+      await restoring;
       check((await pollClient(editor, url)).hello.board.elements['v-version'].anon && gone(await rows('v-version')) && (await rows('v-fremd')).every((r) => r.user_id), `Anonym durch Wiederherstellen: ${JSON.stringify(await rows('v-version'))}`);
       const [e2, o2] = [await pollClient(editor, url), await pollClient(owner, url)];
       await send(owner, o2, end);
-      await send(editor, e2, ...[...blank.map((o) => o.el.id), 'v-version'].map((x) => ({ op: 'delete', id: x })));
+      // Das Entfernen der Namen misslingt dauerhaft: Der Beitrag ist trotzdem gespeichert, die Namen sieht niemand, und sie werden nachgeholt
+      await send(editor, e2, end, note('v-dauer', 5200, ''));
+      check(await until(async () => (await rows('v-dauer')).some((r) => r.user_id)) || (await story('v-dauer')).length, 'Namen bleiben: Aufbau');
+      await db.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, element_id, excerpt) VALUES ($1, $2, 'assigned', $1, 'Benannt', 'v-dauer', 'x')`, [uid, id]);
+      await db.query(`CREATE FUNCTION test_names_stay() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Absicht'; END $$;
+        CREATE TRIGGER test_names_stay BEFORE UPDATE ON board_activity FOR EACH ROW WHEN (NEW.element_id = 'v-dauer' AND NEW.user_id IS NULL AND OLD.user_id IS NOT NULL) EXECUTE FUNCTION test_names_stay()`);
+      const activity = require('../lib/activity'), pending = async () => (await db.query('SELECT element_id FROM anon_pending WHERE board_id = $1', [id])).rows.length;
+      await send(editor, e2, start, text('v-dauer'));
+      const kept = async () => (await db.one(`SELECT data FROM elements WHERE board_id = $1 AND id = 'v-dauer'`, [id]))?.data;
+      check(await until(async () => (await kept())?.text === 'Idee') && (await kept()).anon && (await pending()) === 1, `Namen bleiben: gespeichert ${JSON.stringify([await kept(), await pending()])}`);
+      check((await rows('v-dauer')).some((r) => r.user_id), 'Namen bleiben: Gegenprobe, die Datenbank kennt sie noch');
+      const mute = (list) => list.length > 0 && list.every((x) => x.userId === null && x.user === 'Anonym');
+      const cold = async () => (await activity.list(id, { limit: 200 })).filter((x) => x.elementId === 'v-dauer'); // Hier ist kein Board geladen
+      check(mute((await story('v-dauer')).map(([userId, user]) => ({ userId, user }))) && mute(await cold()), `Namen bleiben: Verlauf ${JSON.stringify([await story('v-dauer'), await cold()])}`);
+      const bell = (await require('../lib/notify').list(uid)).items.filter((n) => n.elementId === 'v-dauer');
+      check(bell.length === 1 && bell[0].actor === 'Anonym', `Namen bleiben: Meldungen ${JSON.stringify(bell)}`);
+      await db.query('DROP TRIGGER test_names_stay ON board_activity; DROP FUNCTION test_names_stay()');
+      await activity.catchUp();
+      check(gone(await rows('v-dauer')) && !(await pending()), `Namen bleiben: nachgeholt ${JSON.stringify([await rows('v-dauer'), await pending()])}`);
+      await send(editor, e2, end);
+      await send(owner, o2, end);
+      await send(editor, e2, ...[...blank.map((o) => o.el.id), 'v-version', 'v-dauer'].map((x) => ({ op: 'delete', id: x })));
     }
 
     // Ticket einer Karte

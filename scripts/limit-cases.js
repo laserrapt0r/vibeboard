@@ -252,6 +252,17 @@ async function browser() {
       texts.moveCell('t', () => null, offer);
       assert.deepStrictEqual([told.map((x) => x[1]), texts.of('t').length], [n ? ['getippt'] : [], 0]);
     }
+    // Das ganze Element ist gelöscht: Eine beendete Eingabe, die noch unterwegs ist, wird angeboten, eine bestätigte nicht. Einen offenen Editor schließt closeLostEdit.
+    for (const [cell, state, want] of [[[1, 0], 'offen', ['getippt']], [null, 'offen', ['getippt']], [[1, 0], 'Editor', []], [[1, 0], 'bestätigt', []]]) {
+      told.length = 0;
+      const one = texts.open({ id: 't', field: 'text', cell }, '', []);
+      one.sync({ seq: 1, text: '' });
+      one.type('getippt');
+      if (state !== 'Editor') texts.close(one);
+      if (state === 'bestätigt') one.sync({ seq: 2, acked: one.flying.opId, text: 'getippt' });
+      texts.incoming({ op: 'delete', id: 't' }, 3);
+      assert.deepStrictEqual([told.map((x) => x[1]), texts.of('t').length], [want, 0], `gelöscht, ${state}`);
+    }
     clearInterval(texts.timer);
   }
   {

@@ -293,8 +293,13 @@ export class TextSessions {
     for (const [k, s] of this.map) if (!s.attached && !s.busy) this.map.delete(k);
   }
 
+  // Das Element ist fort. Einen offenen Editor schließt closeLostEdit und bietet den Text selbst an, sonst hier: Unbestätigtes ginge still verloren.
   drop(id) {
-    for (const [k, s] of this.map) if (s.target.id === id) this.map.delete(k);
+    for (const [k, s] of this.map) {
+      if (s.target.id !== id) continue;
+      if (!s.attached) s.discard();
+      this.map.delete(k);
+    }
   }
 
   /**

@@ -970,7 +970,9 @@ export function modal(title, content, { wide = false, stay = false, onClose, may
     document.removeEventListener('keydown', onKey, true);
     onClose && onClose();
     // Tastatur und Bildschirmleser dorthin zurückführen, wo der Dialog geöffnet wurde
-    if (reachable(opener)) opener.focus();
+    if (opener !== document.body && reachable(opener)) opener.focus();
+    // Aus einem Menü geöffnet, das es nicht mehr gibt: auf einem Board zur Fläche, damit die Tasten dort weiter gelten
+    else if (focusLost()) document.getElementById('stage')?.focus({ preventScroll: true });
   };
   const ask = () => mayClose() && close();
   const onKey = (e) => {

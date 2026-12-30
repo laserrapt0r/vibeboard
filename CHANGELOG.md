@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.71.6] – 2026-12-30
+
+### Behoben
+- **Speichern:** Ließen sich nur die Namen aus dem Verlauf anonymer Beiträge nicht entfernen, blieben auch die Beiträge selbst ungespeichert. Jetzt sind sie gespeichert, und der Server holt das Entfernen nach, auch nach einem Neustart. Bis dahin zeigen Verlauf und Benachrichtigungen „Anonym“.
+- **Tabellen:** Löschte jemand die Tabelle, während eine eben beendete Eingabe noch unterwegs war, ging der Text verloren. Jetzt wird längerer Text zum Kopieren angeboten, ebenso bei Notizen, Formen und Karten.
+- **Privater Modus:** Wer eine eigene Tabelle aufdeckte und sofort weitertippte, bekam die Eingabe erst nach einigen Sekunden bestätigt.
+- **Dateien an Karten:** War ein Bereich zwischendurch verborgen, holt Rückgängig einen vorher entfernten Anhang wieder zurück.
+- **Zuständige:** Wurde jemand in einer neuen, eben benannten Zeile wieder ausgetragen, kam manchmal ein Hinweis zu einer alten Aufgabe.
+- **Bedienung:** Nach dem Schließen eines Fensters, das aus dem Kontextmenü kam, wirken die Tasten wieder auf dem Board.
+- **Unbenutzte Boards:** Holt jemand ein aufgeräumtes Board zurück, nennt die Benachrichtigung es nicht mehr. Die E-Mail an Mitbesitzer nennt den Besitzer und die Frist bis zum endgültigen Löschen. Endet der Server vor dem Versand, folgt die E-Mail beim nächsten Lauf.
+- **Übersicht:** „Zurück“ im Browser führt von der Liste unbenutzter Boards, vom Archiv und vom Papierkorb wieder zur Ansicht davor.
+
+### Sicherheit
+- **Anonyme Beiträge:** Wer den Verlauf oder die Benachrichtigungen genau in dem Augenblick abrief, in dem jemand eine Version wiederherstellte, konnte einmal noch Namen anonym gewordener Beiträge sehen.
+
 ## [4.71.5] – 2026-12-30
 
 ### Sicherheit

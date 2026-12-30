@@ -164,6 +164,11 @@ const noon = (days) => {
   ok(await until(() => N.$eval('#dash-trash-view', (x) => !x.classList.contains('hidden'))), 'Adresse #papierkorb öffnet den Papierkorb');
   await N.evaluate(() => { location.hash = '#unbenutzt'; });
   ok(await until(async () => (await names(N)).join() === 'Archiv ' + tag), 'geöffnet: ebenso', await names(N));
+  const seen = (sel) => until(() => N.$eval(sel, (x) => !x.classList.contains('hidden')));
+  await N.evaluate(() => history.back());
+  ok(await seen('#dash-trash-view') && await N.$eval('#dash-unused-view', (x) => x.classList.contains('hidden')), '„Zurück“ führt zur Ansicht davor', N.url());
+  await N.evaluate(() => history.forward());
+  ok(await seen('#dash-unused-view') && N.url().endsWith('/#unbenutzt'), '„Vorwärts“ wieder zur Liste', N.url());
 
   console.log('=== Verschieben');
   await db.query(`UPDATE board_cleanup SET runs = 13, noticed_at = now() - interval '15 days' WHERE board_id = $1`, [ids.Archiv]);

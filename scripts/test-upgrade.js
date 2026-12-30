@@ -707,6 +707,18 @@ const SEEDS = {
     const data = (await c.query(`SELECT count(*)::int AS n FROM board_files WHERE board_id LIKE 'a56-%' AND encode(data, 'hex') = '25504446' AND created_by = 1`)).rows[0].n;
     if (data !== 12) throw new Error(`Dateien nach Migration 56: ${data}`);
     await c.query(`DELETE FROM boards WHERE id LIKE 'a56-%'`);
+    // Für Migration 57: ein Beitrag, der schon länger anonym ist, mit altem Namen im Verlauf
+    await c.query(`INSERT INTO boards (id, name, owner_id, session) VALUES ('a57', 'a57', 1, '{}')`);
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES ('a57', 'e', '{"id":"e","type":"sticky","anon":true}')`);
+    await c.query(`INSERT INTO board_activity (board_id, user_id, user_name, kind, element_id) VALUES ('a57', 1, 'alt', 'created', 'e')`);
+  },
+  57: async (c) => {
+    // Bestehendes bleibt, wie es ist: nichts vorgemerkt, nichts geändert
+    const { rows: [old] } = await c.query(`SELECT user_id, user_name, (SELECT count(*)::int FROM anon_pending) AS n FROM board_activity WHERE board_id = 'a57'`);
+    if (old.user_name !== 'alt' || String(old.user_id) !== '1' || old.n) throw new Error(`Verlauf nach Migration 57: ${JSON.stringify(old)}`);
+    await c.query(`INSERT INTO anon_pending (board_id, element_id) VALUES ('a57', 'e')`);
+    await c.query(`DELETE FROM boards WHERE id = 'a57'`);
+    if ((await c.query('SELECT 1 FROM anon_pending')).rows.length) throw new Error('Vorgemerktes überlebt das Board');
   },
 };
 

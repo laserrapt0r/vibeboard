@@ -253,6 +253,7 @@ const said = (p, re) => until(() => ev(p, (re) => window.toasts.some((t) => new 
     ok(await until(() => ev(p, () => document.querySelectorAll('.modal .card-attachments li').length === 3)), `${who}: auch mit Umschalt+F10`);
     await p.keyboard.press('Escape');
     await until(async () => (await dialogs(p)) === 0);
+    ok((await ev(p, () => document.activeElement?.id)) === 'stage', `${who}: Esc führt zurück auf die Fläche`, await ev(p, () => document.activeElement?.tagName));
   }
 
   console.log('=== Mit dem Finger');
