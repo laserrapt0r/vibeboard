@@ -838,6 +838,16 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       send(b, two, { op: 'tpatch', id: 't', styles: [[0, 0, { rs: 2 }]], sb, opId: 'z1' });
       assert.deepStrictEqual([send(b, one, order(0, [1, 0], sb, 'e1')).undone, send(b, one, order(0, [2, 3, 0, 1], b.opSeq, 'e2')).undone, rows()], [['e1'], undefined, 'c|d|a|b']);
     }
+    // Ein order an anderen Änderungen zählt nicht: Eine erfundene Länge höbe die Grenze sonst für das ganze Paket auf
+    for (const make of [(i, b) => change(i % 2 ? 'deleteRows' : 'insertRows', 0, 1, b.opSeq, `e${i}`), (i, b) => ({ op: 'tpatch', id: 't', props: { header: i % 2 > 0 }, sb: b.opSeq, opId: `e${i}` })]) {
+      const undone = [undefined, { length: -1e15 }, { length: 'abc' }, { length: 1e15 }].map((o) => {
+        const { b, one } = fresh(Array.from({ length: 200 }, (_, i) => `z${i}`));
+        const r = send(b, one, ...Array.from({ length: 12000 }, (_, i) => ({ ...make(i, b), ...(i || !o ? {} : { order: o }) })));
+        assert.strictEqual(r.blocked, 'tooMany', JSON.stringify(o));
+        return r.undone?.length; // nur Umbauten stehen einzeln in der Antwort
+      });
+      assert.ok(undone[0] !== 0 && undone.every((n) => n === undone[0]), undone.join(' '));
+    }
     {
       // Aufwand: Auch Umordnungen haben eine Grenze, und in der Begrüßung stehen nicht beliebig viele
       const { b, one, two } = fresh(Array.from({ length: 200 }, (_, i) => `z${i}`)), turn = Array.from({ length: 200 }, (_, i) => 199 - i);
