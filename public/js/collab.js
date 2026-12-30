@@ -1635,7 +1635,7 @@ export function initCollab() {
   s.on('apply', (ops) => ops.forEach(show));
   // Antwort auf eine Nachfrage zum gemeinsamen Tippen: Das Element zeigt den Stand des Servers plus Offenes
   s.on('struct', ({ op, seq }) => followStruct(op, seq));
-  s.on('structBack', ({ id, structs }) => followBack(id, structs));
+  s.on('structBack', ({ id, structs, opIds }) => followBack(id, structs, opIds));
   s.on('textchange', ({ target, text, runs }) => {
     const el = getEl(target.id);
     if (!el) return;

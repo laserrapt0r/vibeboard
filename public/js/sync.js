@@ -860,7 +860,7 @@ export class Sync {
 
   moveBack(id, failed, seq) {
     const structs = failed.length ? this.undoStructs(id, failed, seq) : [];
-    if (structs.length) this.emit('structBack', { id, structs });
+    if (failed.length) this.emit('structBack', { id, structs, opIds: failed.map((e) => e.op.opId) });
   }
 
   incomingPartial(op, seq) {

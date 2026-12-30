@@ -2,7 +2,7 @@
 // Was die Angaben bedeuten und welche gelten, steht in table-fields.js; der Server prüft sie mit demselben Code.
 import { T } from './i18n.js';
 import { h, modal, toast, ICONS } from './util.js';
-import { app, act, getEl, isLocked, tablePatch, tableStruct, toScreen, setSelection, startEdit, refuseEdit, tableFull } from './core.js';
+import { app, act, getEl, isLocked, tablePatch, tableStruct, toScreen, setSelection, startEdit, refuseEdit, tableFull, tableOrder } from './core.js';
 import { tableLayout, rectOf, tableSize as sizeOf } from './render.js';
 import { menuAt, popover, closePop } from './menu.js';
 import { assignablePeople } from './ui.js';
@@ -242,9 +242,53 @@ export function columnItems(t, c) {
   const numeric = F.NUMERIC.has(t.colDefs?.[c]?.t || 'number');
   return [
     { label: T`Typ: ${columnType(t, c)} …`, icon: 'settings', onClick: () => openColumn(t.id, c) },
+    { header: T('Zeilen ordnen') },
+    { label: T('Aufsteigend ordnen'), icon: 'chevUp', onClick: () => tableOrder(t.id, [{ c, desc: false }]) },
+    { label: T('Absteigend ordnen'), icon: 'chevDown', onClick: () => tableOrder(t.id, [{ c, desc: true }]) },
     { header: T('Unter der Spalte') },
     numeric ? { label: T('Summe'), icon: 'sigma', onClick: () => columnTotal(t.id, c, T('SUMME')) } : null,
     numeric ? { label: T('Mittelwert'), icon: 'sigma', onClick: () => columnTotal(t.id, c, T('MITTELWERT')) } : null,
     { label: T('Anzahl ausgefüllter Zellen'), icon: 'sigma', onClick: () => columnTotal(t.id, c, T('ANZAHL2')) },
   ];
+}
+
+/* ---------------- Zeilen ordnen ---------------- */
+
+const MAX_KEYS = 3;
+
+/** Dialog: Zeilen einmalig nach bis zu drei Spalten ordnen, für alle. Seine Angaben wandern mit ihren Spalten mit. */
+export function openRowOrder(id, c = 0) {
+  if (refuseEdit(getEl(id)?.type === 'table' ? getEl(id) : null)) return;
+  let keys = Array.from({ length: MAX_KEYS }, (_, i) => ({ c: i ? null : c, desc: false }));
+  const box = h('div', { class: 'col-rows' });
+  const fill = () => {
+    const t = getEl(id), at = box.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    if (t?.type !== 'table') return;
+    const cols = Array.from({ length: sizeOf(t).cols }, (_, i) => i);
+    box.replaceChildren(...keys.map((key, i) => h('div', { class: 'col-row' },
+      h('select', { 'data-focus': `col${i}`, 'aria-label': [T('Zuerst nach'), T('Dann nach'), T('Zuletzt nach')][i], onchange: (e) => (key.c = e.target.value === '' ? null : Number(e.target.value)) },
+        i ? h('option', { value: '', selected: key.c === null }, T('Keine weitere Spalte')) : null,
+        cols.map((k) => h('option', { value: k, selected: k === key.c }, columnTitle(t, k)))),
+      h('select', { 'data-focus': `dir${i}`, 'aria-label': T('Reihenfolge'), onchange: (e) => (key.desc = e.target.value === 'desc') },
+        h('option', { value: 'asc', selected: !key.desc }, T('Aufsteigend')), h('option', { value: 'desc', selected: key.desc }, T('Absteigend'))))));
+    if (at) box.querySelector(`[data-focus="${at}"]`)?.focus();
+  };
+  const form = h('form', { class: 'form row-order', onsubmit: (e) => {
+    e.preventDefault();
+    if (refuseEdit(getEl(id)?.type === 'table' ? getEl(id) : null)) return;
+    const by = keys.filter((k, i) => k.c !== null && keys.findIndex((x) => x.c === k.c) === i);
+    m.close();
+    tableOrder(id, by);
+  } }, box, h('p', { class: 'muted small' }, T('Ordnet die Zeilen einmal, für alle auf dem Board. Kopfzeile, Ergebniszeilen und leere Zeilen am Ende bleiben stehen, leere Zellen kommen zuletzt.')),
+  h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Ordnen'))));
+  const follow = (op) => {
+    if (op.id !== id || !op.action.endsWith('Cols')) return;
+    keys = keys.map((k) => (k.c === null ? k : { ...k, c: globalThis.TableOps.mapCell(op, 0, k.c)?.[1] ?? null }));
+    if (keys[0].c === null) keys[0].c = 0;
+    setTimeout(fill); // Der neue Stand der Tabelle folgt erst
+  };
+  const m = modal(T('Zeilen ordnen'), form, { onClose: () => app.off('tablemoved', follow) });
+  app.on('tablemoved', follow);
+  fill();
+  box.querySelector('select').focus();
 }

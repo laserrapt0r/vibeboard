@@ -870,7 +870,7 @@ export function commit() {
     if (JSON.stringify(a) !== JSON.stringify(b)) changed = true;
   }
   if (changed) {
-    if (!joinStep(t.before, after)) undoStack.push({ before: t.before, after, ...(t.structs ? { structs: t.structs } : {}) });
+    if (!joinStep(t.before, after)) undoStack.push({ before: t.before, after, ...(t.structs ? { structs: t.structs } : {}), ...(t.orders ? { orders: t.orders } : {}) });
     if (undoStack.length > 300) undoStack.shift();
     redoStack.length = 0;
     app.emit('history');
@@ -1070,25 +1070,62 @@ const FOLLOW_CELLS = 2e6;
 const otherSize = (a, b) => a.rows !== b.rows || a.cols !== b.cols;
 const holdTable = (step, id) => (step.stuck = step.stuck || new Set()).add(id);
 
-function followSteps(op, overtaken = false) {
+// until: nur, was nach diesem eigenen Schritt kam
+function followSteps(op, overtaken = false, until = null) {
   let work = 0;
   // Steckt noch ein eigener Umbau in der Leitung, zählt der Server anders als dieser Browser
   const lost = overtaken || app.sync.pendingOps().some((o) => o.op === 'tstruct' && o.id === op.id);
   for (const stack of [undoStack, redoStack]) {
-    let held = lost;
-    for (let i = stack.length - 1; i >= 0; i--) {
-      const step = stack[i], a = step.before.get(op.id), b = step.after.get(op.id);
-      if (a?.type !== 'table' || b?.type !== 'table') continue;
-      held ||= step.stuck?.has(op.id) || otherSize(a, b) || (work += 2 * a.rows * a.cols) > FOLLOW_CELLS;
-      const next = held ? [] : [a, b].map((t) => TableOps.applyStruct(t, op));
+    let held = lost, x = op;
+    // Dem heutigen Stand näher ist beim Zurücknehmen der spätere, beim Wiederholen der frühere
+    const sides = stack === undoStack ? ['after', 'before'] : ['before', 'after'];
+    for (let i = stack.length - 1; i >= 0 && stack[i] !== until; i--) {
+      const step = stack[i], [near, far] = sides.map((k) => step[k].get(op.id));
+      if (near?.type !== 'table' || far?.type !== 'table') continue;
+      held ||= step.stuck?.has(op.id) || otherSize(near, far) || (work += 2 * near.rows * near.cols) > FOLLOW_CELLS;
+      // Hinter einer eigenen Umordnung lautet der Umbau anders, und sie selbst nach ihm auch
+      const order = held ? null : step.orders?.get(op.id), turned = order && passOrder(order, x, stack === undoStack);
+      const y = turned ? turned.op : x;
+      const next = held ? [] : [TableOps.applyStruct(near, x), TableOps.applyStruct(far, y)];
       held ||= !next[0] || !next[1];
       if (held) holdTable(step, op.id);
       else {
-        step.before.set(op.id, next[0]);
-        step.after.set(op.id, next[1]);
+        sides.forEach((k, n) => step[k].set(op.id, next[n]));
+        if (turned) step.orders.set(op.id, { ...turned.order, opId: order.opId });
+        x = y;
       }
     }
   }
+}
+
+// Eigene Umordnung und fremder Umbau op aneinander vorbei. back: op gilt für den Stand nach ihr, sonst für den davor
+function passOrder(order, op, back) {
+  const turn = (l) => TableOps.inverse(l)[0] || { axis: 0, at: 0, order: [] };
+  const [own, other] = TableOps.cross(back ? turn(order) : order, TableOps.lines(op));
+  return { order: back ? turn(own) : own, op: { op: 'tstruct', id: op.id, size: op.size, ...TableOps.asOne(other) } };
+}
+
+// Niemand weiß mehr, wo welche Zeile steht: Eine eigene Umordnung und alles davor lässt sich nicht mehr zurücknehmen
+function holdOrders(id) {
+  for (const stack of [undoStack, redoStack]) {
+    const last = stack.findLastIndex((s) => s.orders?.has(id));
+    for (const step of stack.slice(0, last + 1)) if (step.before.get(id) && step.after.get(id)) holdTable(step, id);
+  }
+}
+
+function dropFrom(step, id) {
+  for (const m of [step.before, step.after, step.orders]) m?.delete(id);
+  if (!step.before.size) undoStack.splice(undoStack.indexOf(step), 1);
+  app.emit('history');
+}
+
+// Der Server hat eine eigene Umordnung abgelehnt: Ihr Schritt entfällt, was danach kam, zählt ohne sie
+function dropOrder(id, structs, opIds) {
+  const mine = undoStack.filter((s) => opIds.includes(s.orders?.get(id)?.opId));
+  if (!mine.length && !structs.some((st) => st.action === 'orderRows')) return;
+  if (mine.length === 1 && opIds.length === 1 && structs.length === 1) followSteps({ op: 'tstruct', id, ...structs[0] }, false, mine[0]);
+  else holdSteps(id);
+  mine.forEach((s) => dropFrom(s, id));
 }
 
 function holdSteps(id, stacks = [undoStack, redoStack]) {
@@ -1100,10 +1137,7 @@ function dropUndone(el) {
   const i = undoStack.findLastIndex((s) => s.before.get(el.id)?.type === 'table' && s.after.get(el.id)?.type === 'table');
   const step = undoStack[i], a = step?.before.get(el.id);
   if (!a || !otherSize(a, step.after.get(el.id)) || otherSize(a, el) || JSON.stringify(a.cells) !== JSON.stringify(el.cells)) return false;
-  step.before.delete(el.id);
-  step.after.delete(el.id);
-  if (!step.before.size) undoStack.splice(i, 1);
-  app.emit('history');
+  dropFrom(step, el.id);
   return true;
 }
 
@@ -1182,6 +1216,16 @@ const onlyTyped = (t, p) => p.cells.length <= MAX_TYPED_CELLS && !p.styles.lengt
   && p.cells.every(([r, c, text]) => cellValid(t, [r, c]) && text.length <= maxOf({ cell: [r, c] }) && ![text, t.cells[r][c] ?? ''].some((v) => v.startsWith('='))
     && app.sync.textSettled({ id: t.id, field: 'text', cell: [r, c] }));
 
+// Eigene Umordnung zurücknehmen oder wiederholen, wieder als Umbau: Was andere inzwischen geschrieben haben, bleibt. false: Das geht nicht mehr
+function stepOrder(cur, other, order, back) {
+  const line = back ? TableOps.inverse(order)[0] : order, st = line?.order.length ? TableOps.asOne(line) : null;
+  if (!st || otherSize(cur, other) || TableOps.orderBlocked(cur, st)) return false;
+  const opId = uid(), next = tableStruct(cur, st, opId);
+  if (!next || getEl(cur.id) !== next) return false;
+  order.opId = opId;
+  return true;
+}
+
 // step: der Schritt dazu, rest: der Stapel, aus dem er kommt
 function applySnapshot(map, opposite, step = null, rest = []) {
   const removed = new Set();
@@ -1209,7 +1253,9 @@ function applySnapshot(map, opposite, step = null, rest = []) {
       kept.add(id);
       continue;
     }
-    const tp = el && tableUndoPatch(el, other, cur, step?.stuck?.has(id));
+    const order = cur?.type === 'table' && step?.orders?.get(id);
+    if (order && !step.stuck?.has(id) && !step.stands?.has(id) && stepOrder(cur, other, order, map === step.before)) continue;
+    const tp = order ? BLOCKED : el && tableUndoPatch(el, other, cur, step?.stuck?.has(id));
     // In der Gegenrichtung steht der Umbau, der vorhin stehen blieb, schon da: nichts zu tun, die Schritte dahinter zählen richtig
     const stood = step?.stands?.delete(id);
     if (tp === BLOCKED && stood) {
@@ -1220,8 +1266,9 @@ function applySnapshot(map, opposite, step = null, rest = []) {
       blocked = true;
       kept.add(id);
       // Der eigene Umbau bleibt stehen: Frühere Schritte zählen Zeilen und Spalten noch ohne ihn
-      if (otherSize(el, other)) {
-        holdSteps(id, [rest]);
+      if (otherSize(el, other) || order) {
+        // Hat jemand danach dieselben Zeilen geordnet, blieb von der eigenen Umordnung nichts übrig (passOrder)
+        if (!order || step.stuck?.has(id) || order.order.length) holdSteps(id, [rest]);
         if (step) (step.stands = step.stands || new Set()).add(id);
       }
       continue;
@@ -1546,16 +1593,39 @@ function tableWhole(cur, next, at = null) {
   return !!mid;
 }
 
-export function tableStruct(t, st) {
+export function tableStruct(t, st, opId = uid()) {
   const n = TableOps.applyStruct(t, st);
   if (!n) return null;
   if (app.sync.refuses(t.id)) return n; // gleich hier: Sonst zögen Eingaben mit einem Umbau um, den es nicht gibt
-  if (tx) (tx.structs = tx.structs || new Map()).set(t.id, st.at);
+  if (tx && st.action === 'orderRows') (tx.orders = tx.orders || new Map()).set(t.id, { ...TableOps.lines(st), opId });
+  else if (tx) (tx.structs = tx.structs || new Map()).set(t.id, st.at);
   setEl(n, false);
   app.sync.texts.moveCell(t.id, (r, c) => TableOps.mapCell({ op: 'tstruct', ...st }, r, c));
   app.emit('tablemoved', { op: 'tstruct', id: t.id, ...st });
-  if (!app.viewOnly) app.sync.op({ op: 'tstruct', id: t.id, ...st, opId: uid(), prev: t, sb: app.sync.tableSeq(t.id) });
+  if (!app.viewOnly) app.sync.op({ op: 'tstruct', id: t.id, ...st, opId, prev: t, sb: app.sync.tableSeq(t.id) });
+  if (st.action === 'orderRows' && app.cellSel?.id === t.id) {
+    app.cellSel = selOrdered(st, app.cellSel);
+    app.emit('selection');
+  }
   return n;
+}
+
+/** Zeilen einmalig nach Spalten ordnen, für alle. by: [{ c, desc }], die wichtigste zuerst */
+export function tableOrder(id, by) {
+  if (app.editing) finishEdit();
+  const t = getEl(id);
+  if (t?.type !== 'table' || app.viewOnly || isLocked(t)) return false;
+  if (!TableOps.sortBlock(t)) return toast(T('Zum Ordnen braucht die Tabelle mindestens zwei ausgefüllte Zeilen.'), 4500), false;
+  const st = TableOps.sortRows(t, by, LOCALE), why = st && TableOps.orderBlocked(t, st);
+  if (!st) return toast(T('Die Zeilen stehen schon in dieser Reihenfolge.')), false;
+  if (why === 'merge') return toast(T('Diese Zeilen lassen sich nicht ordnen, weil Zellen über mehrere Zeilen verbunden sind. Trenne sie zuerst.'), 6000), false;
+  if (why) return toast(T('Eine Formel rechnet nur mit einem Teil dieser Zeilen. Nach dem Ordnen ergäbe sie etwas anderes, deshalb bleibt die Reihenfolge.'), 6000), false;
+  let n = null;
+  act(() => (n = tableStruct(t, st)));
+  if (!n || getEl(id) !== n) return false;
+  scheduleRender(true);
+  toast(T('Zeilen geordnet. Später Eingetragenes rückt nicht von selbst nach.'), 3500);
+  return true;
 }
 
 // Änderung einer anderen Person (bzw. Bestätigung der eigenen) anwenden
@@ -1587,13 +1657,15 @@ export function followStruct(op, seq) {
 }
 
 /** Der Server hat einen eigenen Umbau nicht übernommen: Was mit ihm umgezogen ist, zieht zurück */
-export function followBack(id, structs) {
+export function followBack(id, structs, opIds = []) {
+  dropOrder(id, structs, opIds);
   for (const st of structs) followOne({ op: 'tstruct', id, ...st });
 }
 
 function followOne(op) {
   app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c), true);
   app.emit('tablemoved', op);
+  if (op.action === 'deleteRows' && op.count >= TableOps.MAX_ROWS) holdOrders(op.id); // als Ganzes ersetzt
   const ed = app.editing;
   if (ed && ed.id === op.id && ed.cell) {
     const m = TableOps.mapCell(op, ed.cell[0], ed.cell[1]);
@@ -1603,7 +1675,7 @@ function followOne(op) {
   const cs = app.cellSel;
   if (cs && cs.id === op.id) {
     const a = TableOps.mapCell(op, cs.r0, cs.c0), b = TableOps.mapCell(op, cs.r1, cs.c1);
-    app.cellSel = a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : shrunk(op, cs);
+    app.cellSel = op.action === 'orderRows' ? selOrdered(op, cs) : a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : shrunk(op, cs);
     // Nichts davon übrig: Bliebe die Tabelle gewählt, träfe die nächste Taste oder ein offenes Menü sie als Ganzes
     if (!app.cellSel) cellsGone(op.id);
     app.emit('selection');
@@ -1643,6 +1715,15 @@ function checkCells() {
     if (cellsOut() === 2) cellsGone(app.cellSel.id);
     else clampCells();
   }, 400);
+}
+
+// Zellauswahl nach einer Umordnung: Liegen ihre Zeilen noch beisammen, mit der aktiven Zelle (r1, c1) am Rand, bleibt sie, sonst nur die aktive Zelle.
+// Bliebe sonst ein Bereich, träfe Entf Zeilen, die niemand gewählt hat.
+function selOrdered(op, cs) {
+  const lo = Math.min(cs.r0, cs.r1), hi = Math.max(cs.r0, cs.r1), to = (r) => TableOps.mapCell(op, r, 0)[0];
+  const rows = Array.from({ length: hi - lo + 1 }, (_, i) => to(lo + i)), min = Math.min(...rows), max = Math.max(...rows), at = to(cs.r1);
+  if (max - min === hi - lo && (at === min || at === max)) return { ...cs, r0: at === min ? max : min, r1: at };
+  return { id: cs.id, r0: at, c0: cs.c1, r1: at, c1: cs.c1 };
 }
 
 // Was von einer Zellauswahl bleibt, wenn an ihrem Rand Zeilen oder Spalten wegfallen; null: nichts

@@ -31,9 +31,9 @@ async function desk() {
   const core = require('./limit-cases').fromCore([
     'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'setWithText', 'writeEl', 'stepText', 'showEditedText', 'runsOf', 'cellValid', 'MAX_TYPED_CELLS', 'onlyTyped', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
     'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder', 'cellsOut', 'clampCells',
-    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'dropUndone', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'applyRemoteStructs', 'tablePatch', 'tableStruct', 'tableWhole',
+    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'passOrder', 'holdOrders', 'dropFrom', 'dropOrder', 'stepOrder', 'selOrdered', 'tableOrder', 'holdSteps', 'dropUndone', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'applyRemoteStructs', 'tablePatch', 'tableStruct', 'tableWhole',
   ], {
-    app, T, tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
+    app, T, LOCALE: 'de', tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
     toast: (text, ms, action) => said.push({ text, action }), offerLost: (text, why) => offered.push([text, why]), fitsText, withRuns, KEEP_MIN, TextOps: globalThis.TextOps, TextRuns: globalThis.TextRuns, TEXT_KEYS: ['text', 'title', 'label', 'description'],
     BLOCKED: Symbol('blocked'), TableOps: require('../public/js/table-ops.js'), uid: () => 'o' + Math.random(), followStruct() {}, isLocked: (e) => !!e?.locked, layerLocked: () => false, reviewLocked: () => false, offLayer: () => false, confirmDialog: async () => true,
     selectedEls: () => [...app.sel].map((id) => app.els.get(id)), frameChildren: (f) => [...app.els.values()].filter((e) => e.in === f.id), setSelection: (ids) => (app.sel = new Set(ids)),
@@ -720,6 +720,143 @@ async function together() {
   eq(d.get('k').tags, ['x', 'fremd', 'eigen'], 'Schlagwörter wieder vor');
 }
 
+// Zeilen ordnen, zurücknehmen und wiederholen, während andere an der Tabelle arbeiten
+async function ordering() {
+  const eq = (got, want, msg) => check(JSON.stringify(got) === JSON.stringify(want), `${msg}: ${JSON.stringify(got)}`);
+  const table = async (names = ['Miete', 'Strom', 'Gas'], more = {}) => {
+    const d = await desk(), cells = [['Kopf', 'Wert'], ...names.map((n) => [n, ''])];
+    d.put({ id: 't', type: 'table', rows: cells.length, cols: 2, cells, w: 300, h: 200, ...more });
+    const list = () => d.get('t').cells.map((r) => r.join(':')).join(' ');
+    return { ...d, list, sort: (desc = false) => d.tableOrder('t', [{ c: 0, desc }]), patch: (cells) => d.act(() => d.tablePatch(d.get('t'), { cells })), struct: (st) => d.act(() => d.tableStruct(d.get('t'), st)), they: (o) => d.applyRemoteTableOp({ id: 't', ...o }) };
+  };
+  let d = await table();
+  d.sort();
+  eq(d.list(), 'Kopf:Wert Gas: Miete: Strom:', 'geordnet');
+  d.they({ op: 'tpatch', cells: [[1, 1, '70'], [3, 1, '50']] });
+  d.undo();
+  eq(d.list(), 'Kopf:Wert Miete: Strom:50 Gas:70', 'zurück, fremde Eingaben bleiben bei ihrer Zeile');
+  d.they({ op: 'tpatch', cells: [[1, 1, '100']] });
+  d.redo();
+  eq(d.list(), 'Kopf:Wert Gas:70 Miete:100 Strom:50', 'und wieder geordnet');
+  // Fremde Zeile danach: Auch der Schritt vor dem Ordnen trifft seine Zelle
+  d = await table();
+  d.patch([[2, 1, '55']]);
+  d.sort();
+  d.they({ op: 'tstruct', action: 'insertRows', at: 1, count: 1 });
+  d.they({ op: 'tpatch', cells: [[1, 0, 'Wasser']] });
+  eq(d.list(), 'Kopf:Wert Wasser: Gas: Miete: Strom:55', 'fremde Zeile');
+  d.undo();
+  eq(d.list(), 'Kopf:Wert Wasser: Miete: Strom:55 Gas:', 'Ordnen zurück');
+  d.undo();
+  eq([d.list(), d.said.filter((x) => /anderen geändert/.test(x.text)).length], ['Kopf:Wert Wasser: Miete: Strom: Gas:', 0], 'Eingabe davor zurück');
+  d.they({ op: 'tstruct', action: 'deleteRows', at: 2, count: 1 });
+  d.redo();
+  d.redo();
+  eq(d.list(), 'Kopf:Wert Wasser: Gas: Strom:55', 'beides wieder vor, fremd Gelöschtes bleibt fort');
+  // Jemand ordnet danach anders: Das gilt, und der Schritt davor zählt trotzdem richtig
+  d = await table();
+  d.patch([[2, 1, '55']]);
+  d.sort();
+  d.they({ op: 'tstruct', action: 'orderRows', at: 1, order: [2, 1, 0] });
+  d.undo();
+  eq([d.list(), /inzwischen von anderen geändert/.test(d.last())], ['Kopf:Wert Strom:55 Miete: Gas:', true], 'fremde Reihenfolge bleibt');
+  d.undo();
+  eq(d.list(), 'Kopf:Wert Strom: Miete: Gas:', 'die eigene Eingabe geht zurück');
+  // Abgelehnt: Der Schritt entfällt, was davor und danach kam, geht zurück
+  d = await table();
+  d.patch([[2, 1, '55']]);
+  const plain = d.get('t');
+  let opId = null;
+  d.app.sync.op = (o) => (opId = o.action === 'orderRows' ? o.opId : opId);
+  d.sort();
+  d.patch([[1, 1, '70']]);
+  d.dropOrder('t', [{ action: 'orderRows', at: 1, order: [2, 0, 1] }], [opId]);
+  d.applyRemoteOp({ op: 'upsert', el: { ...plain, cells: plain.cells.map((r) => (r[0] === 'Gas' ? ['Gas', '70'] : r)) } });
+  d.undo();
+  eq(d.list(), 'Kopf:Wert Miete: Strom:55 Gas:', 'danach Geschriebenes');
+  d.undo();
+  eq([d.list(), d.undoStack?.length], ['Kopf:Wert Miete: Strom: Gas:', undefined], 'davor Geschriebenes');
+  const rest = d.list();
+  d.undo();
+  eq(d.list(), rest, 'von der Umordnung ist nichts übrig');
+  // Als Ganzes ersetzt: Niemand weiß, wo die Zeilen stehen
+  d = await table();
+  d.sort();
+  d.holdOrders('t');
+  d.undo();
+  eq([d.list(), /inzwischen von anderen geändert/.test(d.last())], ['Kopf:Wert Gas: Miete: Strom:', true], 'ersetzt');
+  // Hinweise statt einer Änderung
+  for (const [more, names, want] of [[{}, ['a', 'b'], /schon in dieser/], [{}, ['a'], /mindestens zwei/], [{ styles: [[], [null, { rs: 2 }]] }, ['c', 'b', 'a'], /verbunden/], [{ cells: [['K', 'W'], ['c', '1'], ['a', '2'], ['b', '=1+SUMME(B2:B3)'], ['d', '4']] }, ['c', 'a', 'b', 'd'], /Formel/]]) {
+    d = await table(names, more);
+    const sent = [];
+    d.app.sync.op = (o) => sent.push(o);
+    const was = d.list();
+    eq([d.sort(), d.list() === was, sent.length, want.test(d.last())], [false, true, 0, true], `Hinweis ${want}: ${d.last()}`);
+  }
+  // Auswahl
+  const sel = (order, r0, r1) => Object.values(d.selOrdered({ action: 'orderRows', at: 1, order }, { id: 't', r0, c0: 0, r1, c1: 1 })).slice(1).join();
+  eq([sel([2, 0, 1], 1, 2), sel([2, 1, 0], 1, 2), sel([2, 0, 1], 2, 3), sel([1, 0, 2], 0, 3), sel([2, 0, 1], 0, 3)], ['1,1,1,1', '3,0,2,1', '1,0,2,1', '0,0,3,1', '2,1,2,1'], 'Zellauswahl');
+
+  // Zufällige Folgen: Jede Eingabe bleibt bei ihrer Zeile. Alles zurück und alles wieder vor führt zum selben Stand, solange nichts stehen bleiben musste.
+  // Ohne die Buchstaben, wer etwas schrieb: Tippen zwei in dieselbe Zelle, führt TextOps die Texte zusammen
+  let clean = 0, foreign = 0;
+  const runs = Number(process.env.RUNS) || 300, names = (list) => list.replace(/:\S*/g, '');
+  for (let n = 0; n < runs; n++) {
+    const rnd = random(n + 9000), k = (m) => Math.floor(rnd() * m), others = n % 3 > 0;
+    d = await table(Array.from({ length: 5 }, (_, i) => `z${(i * 3) % 5}`));
+    d.app.settled = false; // Eingabeschritte brauchten den Abgleich, der hier fehlt
+    const first = d.list(), mix = (m) => {
+      const left = Array.from({ length: m }, (_, i) => i), order = [...left].map(() => left.splice(k(left.length), 1)[0]);
+      return order.every((v, i) => v === i) ? mix(m) : order;
+    };
+    const change = () => {
+      const { rows } = d.get('t'), at = 1 + k(rows - 1), m = Math.min(rows - at, 2 + k(3));
+      const what = k(4);
+      return what === 0 ? { action: 'insertRows', at, count: 1 } : what === 1 && rows > 3 ? { action: 'deleteRows', at, count: 1 } : m > 1 ? { action: 'orderRows', at, order: mix(m) } : null;
+    };
+    const write = (who) => {
+      const r = 1 + k(d.get('t').rows - 1), [name, v] = d.get('t').cells[r];
+      return name && [[r, 1, `${v}${name}${who}`]];
+    };
+    let made = 0;
+    const steps = () => {
+      for (let i = 0; i < 6; i++) {
+        if (others && !k(3)) {
+          const p = k(2) ? write('f') : null, st = p ? null : change();
+          if (p) d.they({ op: 'tpatch', cells: p });
+          else if (st) d.they({ op: 'tstruct', ...st });
+        } else if (k(2)) {
+          const p = write(String.fromCharCode(65 + made++));
+          if (p) d.patch(p);
+        } else {
+          const st = change();
+          if (st) d.struct(st);
+        }
+        if (others && !k(5)) d[k(2) ? 'undo' : 'redo']();
+      }
+    };
+    steps();
+    const full = d.list(), said = d.said.length, all = (what) => {
+      for (let i = 0; i < 20; i++) d[what]();
+    };
+    const right = () => d.get('t').cells.slice(1).every(([name, v]) => (name || !v) && (v.match(/\d/g) || []).every((x) => x === name[1]));
+    check(right(), `Folge ${n}: ${full}`);
+    all('undo');
+    const back = d.list();
+    check(right(), `Folge ${n} zurück: ${full} → ${back}`);
+    if (!others) check(back === first && d.said.length === said, `Folge ${n}: ${first} statt ${back}`);
+    all('redo');
+    check(right(), `Folge ${n} wieder vor: ${d.list()}`);
+    if (d.said.length > said) continue;
+    clean++;
+    if (others) foreign++;
+    // Nur eigene Schritte, die jetzt im Verlauf stehen, kommen wieder: Vorher schon Zurückgenommenes käme sonst dazu
+    all('undo');
+    check(names(d.list()) === names(back), `Folge ${n}: noch einmal zurück ${d.list()} statt ${back}`);
+  }
+  check(clean > runs * 0.5 && foreign > runs * 0.2, `zu wenige Folgen ohne Hinweis: ${clean}, mit anderen ${foreign}`);
+}
+
 async function inserting() {
   let d = await desk();
   const lines = (n) => Array.from({ length: n }, (_, i) => 'Zeile ' + i).join('\n');
@@ -888,6 +1025,7 @@ async function inserting() {
   await geometry();
   await history();
   await together();
+  await ordering();
   await inserting();
 
   /* ---------------- Achsen von Diagrammen ---------------- */
