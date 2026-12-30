@@ -61,6 +61,50 @@ const until = async (fn, ms = 4000) => {
   ok(await until(async () => (await get(A, 'eins')).text === 'Idee eins, ergänzt'), 'Weiterschreiben bleibt sichtbar');
   await core(B, (c) => c.act(() => c.setEl({ ...c.makeElement('sticky', 600, 0), id: 'drei', text: 'Idee drei' })));
   ok(await until(async () => (await get(A, 'drei'))?.hidden), 'Neues entsteht weiter verdeckt');
+  // Modus und Tippen in eine leere Notiz gehen zusammen hinaus: Es gilt der Modus an dieser Stelle des Pakets
+  const start = { op: 'privateMode', active: true, anonymous: true }, end = { op: 'privateMode', active: false };
+  await core(A, (c, end) => c.app.sync.op(end), end);
+  ok(await until(async () => (await get(A, 'drei'))?.text === 'Idee drei'), 'alles aufgedeckt');
+  await core(A, (c) => c.act(() => ['vier', 'fuenf'].forEach((id, i) => c.setEl({ ...c.makeElement('sticky', i * 300, 300), id, text: '' }))));
+  ok(await until(async () => (await get(B, 'fuenf'))?.text === ''), 'leere Notizen sind für alle da');
+  await A.evaluate(() => {
+    window.__packets = [];
+    const { fetch } = window;
+    window.fetch = (url, o) => {
+      if (String(url).endsWith('/ops')) window.__packets.push(JSON.parse(o.body).ops.map((x) => x.op).join());
+      return fetch(url, o);
+    };
+  });
+  const typed = async (id, text, op) => {
+    await core(A, (c, id) => {
+      window.__text = c.app.sync.texts.open({ id, field: 'text' }, '', []);
+    }, id);
+    await wait(600);
+    await core(A, (c, text, op) => {
+      c.app.sync.op(op);
+      window.__text.type(text, text.length);
+    }, text, op);
+    await wait(600);
+    await core(A, (c) => c.app.sync.texts.close(window.__text));
+    return A.evaluate(() => window.__packets.splice(0).some((p) => /privateMode.*ttext/.test(p)));
+  };
+  ok(await typed('vier', 'Idee vier', start), 'Start und Eingabe in einem Paket');
+  ok(await until(async () => (await get(B, 'vier'))?.hidden && (await get(A, 'vier'))?.priv), 'für andere verdeckt', [await get(A, 'vier'), await get(B, 'vier')]);
+  const mine = await get(A, 'vier'), theirs = await get(B, 'vier');
+  ok(mine.text === 'Idee vier' && mine.anon && !mine.author && !theirs.privName && !/Idee|author/.test(JSON.stringify(theirs)), 'die Person sieht ihn weiter, andere weder Text noch Namen', [mine, theirs]);
+  ok(await typed('fuenf', 'Idee fünf', end), 'Ende und Eingabe in einem Paket');
+  ok(await until(async () => (await get(B, 'fuenf')).text === 'Idee fünf' && (await get(B, 'vier')).text === 'Idee vier'), 'alle sehen beides', [await get(B, 'vier'), await get(B, 'fuenf')]);
+  // Beitrag und Ende in einem Paket: Die Antwort hält ihn nicht mehr für privat
+  await core(A, (c, start) => c.app.sync.op(start), start);
+  await wait(500);
+  await core(A, (c, end) => {
+    c.act(() => c.setEl({ ...c.makeElement('sticky', 600, 300), id: 'sechs', text: 'Idee sechs' }));
+    c.app.sync.op(end);
+  }, end);
+  await wait(1000);
+  ok((await A.evaluate(() => window.__packets)).some((p) => /upsert.*privateMode/.test(p)), 'Beitrag und Ende in einem Paket');
+  const after = await Promise.all([A, B].flatMap((p) => ['vier', 'fuenf', 'sechs'].map((x) => get(p, x))));
+  ok(after.every((e, i) => e?.text && !e.priv && !e.hidden && !!e.anon === (i % 3 !== 1)), 'niemand hält einen Beitrag noch für privat', after);
   ok(!errs.length, 'keine Fehler im Browser', errs);
   console.log(f ? `${f} FEHLER` : 'ALLE OK');
   await b.close();

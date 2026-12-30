@@ -121,6 +121,7 @@
   - Geändert in 4.56.4: Wiederherstellen einer Version und „Version als neues Board“ geben nachträglich anonym gewordenen Beiträgen ihre Namen nicht zurück, auch wenn die Version davor entstand und die Beiträge inzwischen gelöscht sind. Gab es auf dem Board einmal anonyme Beiträge, kommen private Beiträge aus Versionen immer ohne Namen zurück.
   - Geändert in 4.68.0: Eigene Beiträge lassen sich über das Menü der Auswahl einzeln für alle aufdecken, während der Modus weiterläuft. Der Server deckt nur Beiträge der handelnden Person auf; im anonymen Modus bleiben sie ohne Namen.
   - Geändert in 4.71.3: Kommen Änderungen an privaten Beiträgen und ihr Aufdecken zusammen beim Server an, erhalten andere nur den Endstand ([REQ-MOD-010](05-moderation.md)).
+  - Geändert in 4.71.4: Kommen Start, Umstellen oder Beenden des Modus und neue Beiträge zusammen beim Server an, gilt für jeden Beitrag der Modus an seiner Stelle der Reihenfolge. Ein abgelehnter Start oder Wechsel ändert daran nichts.
 
 ### REQ-COLLAB-010 Benachrichtigungen
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt

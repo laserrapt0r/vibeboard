@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.71.4] – 2026-12-30
+
+### Behoben
+- **Privater Modus:** Wer direkt nach dem Aufdecken in eine leere Notiz tippte, schrieb manchmal weiter verdeckt, obwohl der Modus schon beendet war. Jetzt sehen es gleich alle.
+- **Privater Modus:** Entstand ein Beitrag direkt vor dem Aufdecken, blieb er im eigenen Browser manchmal als privat gekennzeichnet, bis die Seite neu geladen wurde.
+
+### Sicherheit
+- **Privater Modus:** Kamen der Start und ein Beitrag zusammen beim Server an, war der Beitrag für alle sichtbar, im anonymen Modus auch mit Namen. Das betraf das Tippen in eine leere Notiz direkt nach dem Start oder nach einer Unterbrechung der Verbindung. Jetzt gilt für jeden Beitrag der Modus in dem Augenblick, in dem er entstand, auch beim Wechsel zwischen „mit Namen“ und „anonym“.
+
 ## [4.71.3] – 2026-12-30
 
 ### Sicherheit
