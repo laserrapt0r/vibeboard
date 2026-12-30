@@ -11,10 +11,11 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - **Öffentliche Schnittstelle:** Karten nennen unter `attachments` Name, Typ und Größe ihrer Dateien, nur zum Lesen.
 
 ### Geändert
-- **Dateien eines Boards:** Die Liste nennt auch Karten als Fundstelle. Wird eine Datei dort gelöscht, bleibt die Karte ohne den Anhang stehen.
+- **Dateien eines Boards:** Die Liste nennt auch Karten als Fundstelle. Wird eine Datei dort gelöscht, bleibt die Karte ohne den Anhang stehen. Von wem eine Datei stammt, die nirgends mehr auf dem Board liegt, sieht nur noch, wer sie hochgeladen hat: Der Beitrag dazu kann anonym gewesen sein.
 
 ### Sicherheit
 - **Bilder an Karten:** Der Server entfernt Aufnahmeort, Gerät und andere Begleitdaten und prüft die gespeicherte Fassung auf Schadsoftware. SVG ist nicht erlaubt.
+- **Profilbilder und Vorlagenpakete:** Bilddateien aus Millionen winziger Abschnitte lehnt der Server ab, statt damit seinen Arbeitsspeicher zu füllen. Aus animierten WebP-Bildern entfernt er Begleitdaten auch innerhalb der Einzelbilder.
 
 ### Hinweis zum Zurückwechseln
 - Ältere Versionen kennen Anhänge an Karten nicht. Läuft nach dem Update wieder eine ältere Version, entfernt sie diese Dateien nach sieben Tagen. Spiele in diesem Fall die Sicherung von vor dem Update ein oder kehre vorher zu 4.70.0 zurück.

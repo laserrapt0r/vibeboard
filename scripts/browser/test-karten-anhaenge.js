@@ -225,6 +225,137 @@ const said = (p, re) => until(() => ev(p, (re) => window.toasts.some((t) => new 
     ok(r === 403, `${who}: Der Server nimmt keine Datei an`, r);
   }
 
+  console.log('=== Menü ohne Bearbeitungsrecht');
+  const popText = (p) => ev(p, () => [...document.querySelectorAll('.popover .menu-item')].map((x) => x.textContent).join('|'));
+  for (const [who, p] of [['Betrachter', V], ['Gast', G]]) {
+    await p.bringToFront();
+    await click(p, world('k1'), { button: 'right' });
+    ok(/Anhänge \(3\)/.test(await until(() => popText(p))), `${who}: Rechtsklick bietet die Anhänge an`, await popText(p));
+    await click(p, '.popover .menu-item');
+    ok(await until(() => ev(p, () => document.querySelectorAll('.modal .card-attachments li').length === 3)), `${who}: und öffnet sie`);
+    await p.keyboard.press('Escape');
+    await click(p, world('fest'), { button: 'right' });
+    await until(() => ev(p, () => !!document.querySelector('.popover .react-row')));
+    ok((await popText(p)) === '', `${who}: ohne Anhänge kein Eintrag`, await popText(p));
+    await p.keyboard.press('Escape');
+    // Nur mit Tasten: Karte ansteuern, Umschalt+F10, zum Eintrag, Enter
+    await ev(p, async () => {
+      const c = await import('/js/core.js');
+      c.setSelection(['k1']);
+      c.stage.focus();
+    });
+    await p.keyboard.down('Shift');
+    await p.keyboard.press('F10');
+    await p.keyboard.up('Shift');
+    await until(() => popText(p));
+    for (let i = 0; i < 20 && !(await ev(p, () => document.activeElement.classList.contains('menu-item'))); i++) await p.keyboard.press('Tab');
+    await p.keyboard.press('Enter');
+    ok(await until(() => ev(p, () => document.querySelectorAll('.modal .card-attachments li').length === 3)), `${who}: auch mit Umschalt+F10`);
+    await p.keyboard.press('Escape');
+    await until(async () => (await dialogs(p)) === 0);
+  }
+
+  console.log('=== Mit dem Finger');
+  {
+    const T = await A.browserContext().newPage();
+    T.on('pageerror', (e) => errs.push(`Finger ${e.message}`));
+    await T.setViewport({ width: 900, height: 700, hasTouch: true, isMobile: true });
+    await open(T);
+    await until(async () => (await names(T, 'k1')).length === 3);
+    await ev(T, async () => (await import('/js/core.js')).app.emit('openCardFiles', 'k1'));
+    const target = await still(T, 'Notiz.txt von der Karte entfernen');
+    await T.keyboard.press('Escape');
+    await until(async () => (await dialogs(T)) === 0);
+    // Die Klammer genau dorthin schieben, wo im Dialog „Entfernen“ steht
+    const clip = world('k1', ' .card-files'), from = await box(T, clip);
+    await ev(T, async (dx, dy) => {
+      const c = await import('/js/core.js');
+      c.app.view.x += dx;
+      c.app.view.y += dy;
+      c.applyView();
+    }, target.x - from.x, target.y - from.y);
+    await wait(400);
+    const at = await box(T, clip), hit = await ev(T, (p) => !!document.elementFromPoint(p.x, p.y).closest('.card-files'), at);
+    ok(hit && Math.hypot(at.x - target.x, at.y - target.y) < 6, 'Gegenprobe: Klammer liegt unter dem Knopf', [at, target]);
+    await T.touchscreen.tap(at.x, at.y);
+    ok(await until(() => ev(T, () => document.querySelectorAll('.modal .card-attachments li').length === 3)), 'Tippen öffnet die Liste');
+    await wait(500);
+    ok((await dialogs(T)) === 1 && (await names(T, 'k1')).length === 3 && await ev(T, (p) => /entfernen/.test(document.elementFromPoint(p.x, p.y).closest('button')?.getAttribute('aria-label') || ''), at), 'und trifft den Knopf darunter nicht', await names(T, 'k1'));
+    await T.keyboard.press('Escape');
+    await until(async () => (await dialogs(T)) === 0);
+    const place = () => ev(T, async () => (await import('/js/core.js')).getEl('k1').x);
+    const x = await place(), start = await box(T, clip);
+    await T.touchscreen.touchStart(start.x, start.y);
+    for (let i = 1; i <= 6; i++) {
+      await T.touchscreen.touchMove(start.x - i * 15, start.y);
+      await wait(30);
+    }
+    await T.touchscreen.touchEnd();
+    await wait(500);
+    ok((await dialogs(T)) === 0 && (await place()) < x - 40, 'Ziehen an der Klammer verschiebt die Karte', [x, await place()]);
+    await ev(T, async (x) => {
+      const c = await import('/js/core.js');
+      c.act(() => c.updateEl('k1', { x }));
+      c.setSelection([]);
+    }, x);
+    await wait(700);
+    const hold = await box(T, clip);
+    await T.touchscreen.touchStart(hold.x, hold.y);
+    await wait(900);
+    const menu = await ev(T, () => document.querySelector('.context-menu, .popover')?.textContent || '');
+    await T.touchscreen.touchEnd();
+    await wait(500);
+    ok((await dialogs(T)) === 0 && /Anhänge \(3\)/.test(menu), 'langes Drücken: nur das Menü', menu.slice(0, 200));
+    await T.close();
+    await A.bringToFront();
+  }
+
+  console.log('=== Schmale Karten, gelöschte Karte, Fokus');
+  for (const w of [260, 120, 80]) {
+    await ev(A, async (w) => {
+      const c = await import('/js/core.js');
+      c.act(() => c.updateEl('k2', { w, status: '', due: '2030-01-01', assignee: 'Anna Beispiel', coAssignees: [{ name: 'Ben Muster' }] }));
+    }, w);
+    await wait(300);
+    const lies = await ev(A, () => {
+      const g = document.querySelector('#world g[data-id="k2"]'), card = g.querySelector('rect').getBoundingClientRect(), clip = g.querySelector('.card-files').getBoundingClientRect();
+      return { in: clip.left >= card.left && clip.right <= card.right, date: g.textContent.includes('📅'), people: g.querySelectorAll('circle').length };
+    });
+    ok(lies.in && lies.date === (w === 260) && lies.people >= (w === 80 ? 0 : 1), `Klammer bleibt auf der Karte (${w} breit)`, lies);
+  }
+  await ev(A, async () => {
+    const c = await import('/js/core.js');
+    c.act(() => c.updateEl('k2', { w: 260 }));
+    c.app.emit('openCardFiles', 'k2');
+  });
+  await still(A, 'Notiz.txt von der Karte entfernen');
+  await ev(A, () => document.querySelector('.modal [aria-label="Notiz.txt von der Karte entfernen"]').focus());
+  const key = await ev(A, async () => `af_${(await import('/js/util.js')).attachmentsOf((await import('/js/core.js')).getEl('k2')).find((x) => x.name === 'Notiz.txt').fileId}`);
+  await ev(B, async (key) => {
+    const c = await import('/js/core.js');
+    c.act(() => c.updateEl('k2', { [key]: undefined }));
+  }, key);
+  await has(A, 'k2', 'Zweite.txt');
+  ok(await until(() => ev(A, () => document.activeElement.getAttribute('aria-label') === 'Zweite.txt von der Karte entfernen'), 3000), 'entfernt jemand anderes die Datei, geht der Fokus zur nächsten', await ev(A, () => document.activeElement.outerHTML.slice(0, 200)));
+  const undo = async (p) => {
+    await p.keyboard.down('Control');
+    await p.keyboard.press('z');
+    await p.keyboard.up('Control');
+  };
+  await B.bringToFront();
+  await ev(B, async () => (await import('/js/core.js')).stage.focus());
+  await undo(B);
+  await has(A, 'k2', 'Notiz.txt', 'Zweite.txt');
+  await ev(B, async () => (await import('/js/core.js')).setSelection(['k2']));
+  await B.keyboard.press('Delete');
+  ok(await until(() => ev(A, () => /Diese Karte wurde gelöscht\./.test(document.querySelector('.modal .card-attachments')?.textContent || ''))), 'Fenster zu einer gelöschten Karte sagt das', await ev(A, () => document.querySelector('.modal')?.textContent));
+  ok(await ev(A, () => !document.querySelector('.modal .card-attachments li') && document.querySelector('.modal').contains(document.activeElement)), 'der Fokus bleibt im Fenster');
+  await undo(B);
+  ok(await has(A, 'k2', 'Notiz.txt', 'Zweite.txt'), 'Rückgängig: Karte und Dateien sind wieder da', await names(A, 'k2'));
+  await A.bringToFront();
+  await A.keyboard.press('Escape');
+  await until(async () => (await dialogs(A)) === 0);
+
   console.log('=== Umwandeln, nächste Karte, Einfügen');
   await A.bringToFront();
   const texts = await ev(A, async () => {

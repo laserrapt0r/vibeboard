@@ -143,6 +143,31 @@ async function looseFiles({ check, make, db, ownBoard }) {
   await db.query('DELETE FROM board_versions WHERE board_id = $1', [cards]);
   await cleanup();
   check((await left()) === 'anKarte-1,anKarte-2*,geloescht', `Anhänge an Karten: wieder verwendet → ${await left()}`);
+  // Alter Bestand: Unter dem Schlüssel steht kein Anhang. Browser, Server und Datenbank zählen dasselbe.
+  const odd = { ...card('k5', 'anKarte-1'), 'af_nurNull-1': null, 'af_nurText-1': 'x', 'af_nurListe1': [1], 'af_nurZahl-1': 3 };
+  const named = async (data) => (await db.query('SELECT element_file_ids($1::jsonb) AS id', [JSON.stringify(data)])).rows.map((r) => r.id).join();
+  check((await named(odd)) === 'anKarte-1' && (await named([odd, { type: 'file', fileId: 'kachel' }])) === 'kachel,anKarte-1' && require('../lib/sanitize').fileIdsOf(odd).join() === 'anKarte-1', `Anhänge an Karten: Altbestand → ${await named(odd)}`);
+
+  // Nach einem Neustart: Der Versuch, eine gelöschte Karte zurückzuholen, öffnet ihre Datei nicht
+  const boards = require('../lib/boards'), { recall } = require('../lib/deleted-elements'), b = await boards.load(cards), file2 = (await existing(cards, ['geloescht'], { used: true })).get('geloescht');
+  check(file2.open.join() === 'k2' && b.keptGone.has('k2'), 'Anhänge an Karten: Gegenprobe, Aufbewahrung');
+  const tried = [];
+  for (const role of ['contributor', 'editor']) {
+    (await recall(b, [{ op: 'upsert', el: card('k2', 'geloescht') }], '999999', role))();
+    tried.push(!!b.deletedMeta?.has('k2'), boards.mayOpenFile(b, file2, '999999', role));
+  }
+  check(tried.join() === 'false,false,true,false', `Anhänge an Karten: Versuch öffnet die Datei → ${tried}`);
+
+  // Viele gelöschte Karten und viele Dateien in einer Anfrage: Die gelöschten Elemente werden einmal gelesen
+  const { id: big } = await ownBoard(p, 'Viele Anhänge'), names = Array.from({ length: 190 }, (_, i) => `viele-${String(i).padStart(4, '0')}`);
+  await db.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data) SELECT $1, i, 'a.pdf', 'application/pdf', 4, 'x', '\\x25504446' FROM unnest($2::text[]) i`, [big, names]);
+  const gone = Array.from({ length: 480 }, (_, i) => ({ ...card(`g${i}`, ...Array.from({ length: 20 }, (_, j) => names[(i * 7 + j) % 180])), description: 'x'.repeat(2000) }));
+  await db.query(`INSERT INTO deleted_elements (board_id, id, type, data, concealed) SELECT $1, e->>'id', 'card', e, false FROM jsonb_array_elements($2::jsonb) e`, [big, JSON.stringify(gone)]);
+  await db.query(`INSERT INTO deleted_elements (board_id, id, type, data, concealed) VALUES ($1, 'zu', 'card', $2, true)`, [big, card('zu', names[185])]);
+  const at = Date.now(), found = await existing(big, names, { used: true }), ms = Date.now() - at, plain = await existing(big, names);
+  check(found.size === 190 && found.get(names[0]).open.length > 0 && !found.get(names[185]).open.length && found.get(names[0]).open.every((g) => /^g\d+$/.test(g)), 'Anhänge an Karten: offen Gelöschtes falsch erkannt');
+  check(plain.size === 190 && [...plain.values()].every((f) => !f.open.length), 'Anhänge an Karten: Abruf liest gelöschte Elemente');
+  check(ms < 1500, `Anhänge an Karten: ${ms} ms für viele Kennungen`);
 }
 
 /* ---- Einstellungen: alter Stand, mehrere Bereiche, gleichzeitig ---- */

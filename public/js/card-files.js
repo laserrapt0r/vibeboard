@@ -13,7 +13,7 @@ const mayAttach = () => !app.viewOnly && app.features?.files !== false;
 /** Abschnitt zu einer Karte, folgt dem Board: { box, stop } */
 export function cardFiles(id) {
   const list = h('ul', { class: 'file-list' });
-  const none = h('p', { class: 'muted small' }, T('Noch keine Dateien an dieser Karte.'));
+  const none = h('p', { class: 'muted small' });
   const picker = h('input', { type: 'file', multiple: true, class: 'hidden', 'aria-hidden': 'true', tabindex: '-1', onchange: () => {
     attachFiles([...picker.files], id);
     picker.value = '';
@@ -23,8 +23,13 @@ export function cardFiles(id) {
     picker.click();
   } }, h('span', { html: ICONS.file }), T('Datei anhängen …'));
   const hint = h('span', { class: 'muted small' }, T('oder Dateien hierher ziehen'));
-  const box = h('div', { class: 'card-attachments', role: 'group', 'aria-label': T('Anhänge') }, h('div', { class: 'label' }, T('Anhänge')), none, list, h('div', { class: 'row' }, add, hint, picker));
+  const box = h('div', { class: 'card-attachments', tabindex: '-1', role: 'group', 'aria-label': T('Anhänge') }, h('div', { class: 'label' }, T('Anhänge')), none, list, h('div', { class: 'row' }, add, hint, picker));
 
+  // Eine Zeile ist mit ihrem Knopf verschwunden: weiter beim gleichen Knopf der nächsten Datei, sonst beim Anhängen
+  const focusRow = (i, kind) => {
+    const buttons = [...list.querySelectorAll(`[data-focus^="${kind}:"]`)];
+    (buttons[Math.min(i, buttons.length - 1)] || (add.classList.contains('hidden') || add.disabled ? box : add)).focus();
+  };
   const remove = (f) => {
     const now = getEl(id);
     if (refuseEdit(now)) return;
@@ -32,9 +37,7 @@ export function cardFiles(id) {
     act(() => updateEl(id, { [`af_${f.fileId}`]: undefined }));
     draw();
     toast(T`„${f.name}“ hängt nicht mehr an der Karte. Rückgängig holt den Anhang zurück.`, 4000);
-    // Der Knopf ist mit seiner Zeile verschwunden: weiter bei der nächsten Datei, sonst beim Anhängen
-    const buttons = [...list.querySelectorAll('.danger')];
-    (buttons[Math.min(i, buttons.length - 1)] || add).focus();
+    focusRow(i, 'off');
   };
   const row = (f, removable) => {
     const [label, color] = fileKind(f.name);
@@ -49,16 +52,19 @@ export function cardFiles(id) {
   let drawn = '';
   const draw = () => {
     const el = getEl(id), files = el?.hidden ? [] : attachmentsOf(el), free = mayAttach() && el?.type === 'card' && !el.hidden && !isLocked(el), removable = !app.viewOnly && el?.type === 'card' && !isLocked(el);
-    const state = JSON.stringify([files, free, removable, app.canCopy]);
+    const state = JSON.stringify([files, free, removable, app.canCopy, !el]);
     if (state === drawn) return;
     drawn = state;
+    const at = document.activeElement, kind = box.contains(at) && at.closest('[data-focus]')?.dataset.focus.split(':')[0], line = [...list.children].findIndex((li) => li.contains(at));
     keepFocus(box, () => {
       list.replaceChildren(...files.map((f) => row(f, removable)));
+      none.textContent = el ? T('Noch keine Dateien an dieser Karte.') : T('Diese Karte wurde gelöscht.');
       none.classList.toggle('hidden', files.length > 0);
       for (const x of [add, hint]) x.classList.toggle('hidden', !free);
       add.disabled = files.length >= MAX_CARD_FILES;
       hint.textContent = add.disabled ? T`Eine Karte fasst höchstens ${MAX_CARD_FILES} Dateien.` : T('oder Dateien hierher ziehen');
     });
+    if (kind && document.activeElement === document.body) focusRow(Math.max(0, line), kind);
   };
   box.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -82,8 +88,14 @@ app.on('openCardFiles', (id) => {
   modal(T`Anhänge von „${el.title || T('Neue Karte')}“`, box, { wide: true, onClose: stop });
 });
 
-app.on('ctxItems', (items, sel, { one, locked }) => {
-  if (one?.type !== 'card' || one.hidden) return;
-  const n = attachmentsOf(one).length;
-  if (n || (mayAttach() && !locked)) items.push({ label: n ? T`Anhänge (${n}) …` : T('Datei anhängen …'), icon: 'file', onClick: () => app.emit('openCardFiles', one.id) });
+/** Menüeintrag zu einer Karte, auch für Betrachter; null, wenn es dort weder etwas zu sehen noch anzuhängen gibt */
+export function cardFilesItem(el) {
+  if (el?.type !== 'card' || el.hidden) return null;
+  const n = attachmentsOf(el).length;
+  return n || (mayAttach() && !isLocked(el)) ? { label: n ? T`Anhänge (${n}) …` : T('Datei anhängen …'), icon: 'file', onClick: () => app.emit('openCardFiles', el.id) } : null;
+}
+
+app.on('ctxItems', (items, sel, { one }) => {
+  const item = cardFilesItem(one);
+  if (item) items.push(item);
 });

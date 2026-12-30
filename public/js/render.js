@@ -2261,10 +2261,13 @@ function renderBody(el, env) {
       }
       // Fußzeile: links Status, Priorität, Punkte – nur so viel, wie neben Datum und Avatar (rechts) passt
       let fx = x + pad;
-      const dueW = el.due ? measure('📅 00.00.', 12) + 6 : 0;
-      const people = assigneesOf(el);
-      const peopleW = people.length ? 28 + (people.length - 1) * 16 : 0;
       const files = attachmentsOf(el).length, clip = files ? `📎 ${files}` : '', clipW = files ? measure(clip, 12) + 10 : 0;
+      // Die Büroklammer ist ein Knopf und bleibt auf der Karte: Auf schmalen weicht ihr zuerst das Datum, dann die Personen von hinten
+      const widthOf = (n) => (n ? 28 + (n - 1) * 16 : 0), fits = (n, more) => !files || widthOf(n) + more + clipW <= w - pad * 2;
+      let people = assigneesOf(el);
+      const dateW = el.due ? measure('📅 00.00.', 12) + 6 : 0, dueW = fits(people.length, dateW) ? dateW : 0;
+      while (people.length && !fits(people.length, dueW)) people = people.slice(0, -1);
+      const peopleW = widthOf(people.length);
       const right = x + w - pad - peopleW - dueW - clipW;
       const chip = (label, bold, minW = 0) => Math.max(minW, measure(label, 11, bold) + 14);
       const pt = el.points !== undefined && el.points !== null && el.points !== '' ? String(el.points).slice(0, 5) : '';
@@ -2289,7 +2292,7 @@ function renderBody(el, env) {
         const pw = ptW - 6;
         out += `<rect x="${fx}" y="${fy}" width="${pw}" height="18" rx="9" fill="#495057"/><text x="${fx + pw / 2}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="11" font-weight="bold" text-anchor="middle" fill="#ffffff">${esc(pt)}</text><title>${esc(T('Story Points / Schätzung'))}</title>`;
       }
-      if (el.due) {
+      if (dueW) {
         const ds = new Date(el.due + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit' });
         const overdue = new Date(el.due + 'T23:59') < new Date() && !DONE_RE.test(String(el.status || '').trim());
         out += `<text x="${x + w - pad - (peopleW ? peopleW + 2 : 0)}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="12" text-anchor="end" fill="${overdue ? '#e03131' : '#888888'}">📅 ${ds}</text>`;

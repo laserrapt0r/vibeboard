@@ -2119,6 +2119,7 @@
 "Diese Karte ist bereits verbunden.": "This card is already linked.",
 "Der Dienst hat zum neuen Ticket keine Kennung genannt. Sieh dort nach, ob es angelegt wurde, bevor du es noch einmal versuchst.": "The service did not return an ID for the new ticket. Check there whether it was created before you try again.",
 "Diese Karte ist gerade auch geöffnet bei: {0}": "This card is also open for: {0}",
+"Diese Karte wurde gelöscht.": "This card was deleted.",
 "Diese Karte wurde gelöscht. Änderungen werden nicht mehr gespeichert.": "This card was deleted. Changes will no longer be saved.",
 "Diese Person hat keinen Zugriff auf das Board.": "This person doesn’t have access to the board.",
 "Diese Person ist bereits eingeladen.": "This person has already been invited.",

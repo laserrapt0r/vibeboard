@@ -3392,7 +3392,7 @@ stage.addEventListener('contextmenu', (e) => {
   // Griffe gehören zum Gewählten
   const grip = !g && e.target.closest?.('[data-handle], [data-qc]');
   const el = g ? getEl(g.dataset.id) : grip ? selectedEls()[0] : null;
-  // Betrachter: nur Reaktionen auf Elemente
+  // Betrachter: Reaktionen auf Elemente, bei Karten dazu die Anhänge
   if (app.viewOnly) {
     if (el && !el.hidden) app.emit('reactMenu', el, e);
     return;

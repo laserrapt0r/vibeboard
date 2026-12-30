@@ -7,6 +7,7 @@ import { app, getEl, act, updateEl, rerenderAll, collectForCopy, freeLooseEnds, 
 import { signIcon, popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { REACTIONS, REACT_TYPES, cardTags } from './render.js';
 import { bringDocs } from './doc-copy.js';
+import { cardFilesItem } from './card-files.js';
 import { showGaps } from './json-file.js';
 
 /* ================================================================== */
@@ -17,14 +18,18 @@ function react(el, emoji) {
   app.sync.op({ op: 'react', id: el.id, emoji });
 }
 
-function reactPicker(anchor, el) {
-  popover(anchor, h('div', { class: 'react-row' }, REACTIONS.map((r) => h('button', {
+function reactPicker(anchor, el, item = null) {
+  const row = h('div', { class: 'react-row' }, REACTIONS.map((r) => h('button', {
     class: 'emoji-btn' + (el.reactions && el.reactions[r] && el.reactions[r][String(app.user.id)] ? ' active' : ''), title: T('Reagieren mit ') + r,
     onclick: () => {
       react(el, r);
       closePop();
     },
-  }, r))));
+  }, r)));
+  return popover(anchor, item ? [row, h('button', { class: 'menu-item', onclick: () => {
+    closePop();
+    item.onClick();
+  } }, h('span', { class: 'mi-icon', html: ICONS[item.icon] }), h('span', { class: 'mi-label' }, item.label))] : row);
 }
 
 app.on('reactMenu', (el, e) => {
@@ -32,7 +37,8 @@ app.on('reactMenu', (el, e) => {
   // Unsichtbarer Anker an der Mausposition
   const a = h('span', { style: { position: 'fixed', left: e.clientX + 'px', top: e.clientY + 'px', width: '1px', height: '1px' } });
   document.body.append(a);
-  reactPicker(a, el);
+  const pop = reactPicker(a, el, cardFilesItem(el));
+  if (!e.isTrusted) pop.querySelector('button').focus(); // mit der Tastatur geöffnet
   setTimeout(() => a.remove(), 0);
 });
 

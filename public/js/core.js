@@ -4046,6 +4046,20 @@ window.addEventListener('pointerup', (e) => {
   else app.emit('openWordLink', t.href, t.id);
 });
 ['pointercancel', 'contextmenu'].forEach((k) => window.addEventListener(k, () => (tapLink = null)));
+
+// Büroklammer einer Karte: öffnet erst mit dem click, dem letzten Ereignis eines Tipps. Früher geöffnet, träfe dieser click schon einen Knopf des Dialogs.
+// Ziehen und langes Drücken zählen nicht, sie verschieben die Karte oder öffnen das Menü.
+let tapClip = null;
+window.addEventListener('pointerup', (e) => {
+  const t = tapClip;
+  if (t && (t.pointer !== e.pointerId || drag?.moved || (e.pointerType === 'touch' && Date.now() - t.at >= TAP_MS) || Math.hypot(e.clientX - t.x, e.clientY - t.y) >= 10)) tapClip = null;
+});
+['pointercancel', 'contextmenu'].forEach((k) => window.addEventListener(k, () => (tapClip = null)));
+stage.addEventListener('click', () => {
+  const t = tapClip;
+  tapClip = null;
+  if (t) app.emit('openCardFiles', t.id);
+});
 // Auf dem Mac ist Strg+Klick der Rechtsklick
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
 
@@ -4111,7 +4125,7 @@ function onDown(e) {
   const active = document.activeElement;
   if (active && active !== document.body && active !== editor) active.blur();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  tapLink = null;
+  tapLink = tapClip = null;
   if (pointers.size === 2) {
     // Pinch-Zoom
     const [a, b] = [...pointers.values()];
@@ -4184,8 +4198,7 @@ function onDown(e) {
   }
   const clip = e.target.closest && e.target.closest('.card-files');
   if (clip && e.button === 0 && (app.tool === 'select' || app.viewOnly) && !e.shiftKey && !e.ctrlKey && !e.metaKey && !app.touchPick && !app.session.voting?.active) {
-    app.emit('openCardFiles', clip.dataset.files);
-    return;
+    tapClip = { id: clip.dataset.files, x: e.clientX, y: e.clientY, at: Date.now(), pointer: e.pointerId };
   }
   const flip = e.target.closest && e.target.closest('.flip-btn');
   if (flip && e.button === 0 && (app.tool === 'select' || app.viewOnly) && !app.session.voting?.active) {

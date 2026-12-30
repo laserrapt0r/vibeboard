@@ -134,6 +134,18 @@ async function cardFiles(tools) {
   const again = await owner.call('POST', `${url}/deleted/offen/restore`, {});
   check(again.status === 200 && (await state(owner)).offen?.[`af_${pdf.id}`] && (await get(viewer, pdf.id)).status === 200, `Kartendateien: Karte aus dem Papierkorb → ${again.status}`);
 
+  /* ---- Gelöst, zurückgeholt, verborgen, verborgen gelöscht: Der alte Vermerk für Rückgängig öffnet nichts mehr ---- */
+  const late = await store(owner, 'spaeter-geheim.pdf', '%PDF-1.4 spaeter'), field = `af_${late.id}`, oc2 = await pollClient(owner, url), ec2 = await pollClient(editor, url);
+  await send(owner, oc2, { op: 'upsert', el: { id: 'raum', type: 'frame', x: 7000, y: 0, w: 900, h: 600, title: 'Raum', z: 1 } }, card('kreis', 7050, late));
+  await send(editor, ec2, { op: 'patch', id: 'kreis', set: {}, unset: [field] });
+  check((await get(editor, late.id)).status === 200, 'Kartendateien: Gegenprobe, gelöst öffnet sie, wer sie löste');
+  await send(editor, ec2, { op: 'patch', id: 'kreis', set: { [field]: lie } });
+  await send(owner, oc2, { op: 'patch', id: 'raum', set: { concealed: true } });
+  await send(owner, oc2, { op: 'delete', id: 'kreis' });
+  await send(editor, ec2, card('diebin', 1500, late));
+  const thief = (await state(editor)).diebin;
+  check(thief && !thief[field] && (await Promise.all(routes.map(async (r) => (await get(editor, late.id, r)).status))).every((s) => s === 404), 'Kartendateien: verborgen Gelöschtes bleibt über einen alten Vermerk offen');
+
   /* ---- Kontingent ---- */
   await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1, templateLinks: false } });
   const big = Buffer.concat([Buffer.from('%PDF-1.4 '), Buffer.alloc(700 * 1024, 120)]), { url: full } = await ownBoard(stranger, 'Voll');
