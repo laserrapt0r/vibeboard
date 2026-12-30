@@ -1803,6 +1803,35 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 .tl-beyond { position: sticky; left: 4px; line-height: 26px; }
 .tl-group { display: flex; align-items: center; gap: 8px; padding: 8px 4px 4px; border-top: 1px solid var(--border); position: sticky; left: 0; width: max-content; max-width: 100%; }
 
+/* Zeilen ordnen: Spalte und Richtung stehen untereinander gleich breit */
+.row-order .col-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.row-order .col-row select { width: 100%; max-width: none; min-width: 0; }
+
+/* Tabellenansicht je Person */
+.table-view { gap: 8px; }
+.table-view-note { margin: 0; }
+.table-view-scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.table-view-grid { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.table-view-grid th, .table-view-grid td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: baseline; min-width: 60px; max-width: 360px; overflow-wrap: break-word; white-space: pre-line; }
+.table-view-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--panel-2); }
+.table-view-grid tr > th:first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; width: 1%; min-width: 44px; background: var(--panel-2); font-weight: 400; color: var(--muted); }
+.table-view-grid thead tr > th:first-child { z-index: 3; }
+.table-view-grid td[data-cell] { cursor: pointer; }
+.table-view-grid tbody tr:hover > td:not([style]) { background: var(--accent-soft); }
+.table-view-grid td.right { text-align: right; white-space: nowrap; }
+.table-view-grid td.bad { text-decoration: underline dotted var(--danger); }
+.table-view-grid tfoot td, .table-view-grid tfoot th { border-top: 2px solid var(--border); font-weight: 600; }
+.table-view-grid .table-group th { background: var(--panel); position: sticky; left: 0; }
+.table-sort, .table-row { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.table-sort { font-weight: 600; width: 100%; }
+.table-row { min-width: 24px; min-height: 24px; }
+.table-row:hover, .table-sort:hover { text-decoration: underline; }
+.table-chip { display: inline-block; padding: 1px 8px; border-radius: 10px; }
+@media (max-width: 760px) {
+  .table-view .card-filter input[type=search] { width: 100%; }
+  .table-view-grid th, .table-view-grid td { padding: 8px; max-width: 220px; }
+}
+
 /* Gruppenarbeit */
 #breakout-banner {
   position: fixed; top: 72px; left: 84px; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;

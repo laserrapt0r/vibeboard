@@ -223,7 +223,7 @@
   - Gespeichert wird je Erinnerung nur Person, Board, Element, Datum und bei Tabellen eine Prüfsumme der Zeile, höchstens bis 30 Tage nach der Fälligkeit.
 
 ### REQ-PROJ-017 Dateien an Karten
-- **Seit:** 4.70.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Seit:** 4.71.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Unterlagen zu einer Aufgabe hängen direkt an ihrer Karte und lassen sich dort öffnen.
 - **Akzeptanzkriterien:**
   - Bearbeitende hängen Dateien im Kartendialog, im Fenster „Anhänge“ oder durch Ablegen auf der Karte an. Das wirkt sofort, unabhängig von „Speichern“. Neben eine Karte Gelegtes kommt wie bisher auf das Board, ebenso, was auf einer gesperrten Karte landet.

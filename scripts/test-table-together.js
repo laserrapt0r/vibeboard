@@ -2,8 +2,9 @@
 // Zwei Personen bauen eine Tabelle um und schreiben gleichzeitig hinein: echter Server-Teil (lib/boards.js), echter Abgleich im Browser (sync.js, text-sync.js),
 // dazwischen eine Leitung, die Antworten und Live-Stream beliebig verzögert, Antworten verliert und abreißt.
 // Jede Zeile trägt einen eigenen Namen. Geprüft wird nicht nur, dass alle dasselbe sehen, sondern dass jede Eingabe in der Zeile steht, für die sie gedacht war.
-// Aufruf: npm run test:table-together (RUNS=…, SEED=… für andere Abläufe)
+// Aufruf: npm run test:table-together (RUNS=…, SEED=… für andere Abläufe, KIND=… nur Arten, deren Name das enthält)
 const assert = require('assert');
+const fs = require('fs');
 const path = require('path');
 
 process.env.LOG_LEVEL = 'silent';
@@ -23,6 +24,7 @@ put('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
 globalThis.TextOps = require('../public/js/text-ops.js');
 globalThis.TextRuns = require('../public/js/text-runs.js');
 const TableOps = (globalThis.TableOps = require('../public/js/table-ops.js'));
+const desk = require('./core-desk');
 const boards = require('../lib/boards'), opsSeen = require('../lib/ops-seen');
 
 const turn = () => new Promise((r) => setImmediate(r));
@@ -60,12 +62,12 @@ class World {
   }
 
   connect(p) {
-    const who = { res: { poll: true, queue: [], push: (m) => p.stream.push(copy(m)), end() {} }, user: { name: p.name, clientId: p.conn, userId: p.uid }, role: 'editor', uid: p.uid, sid: 's' };
+    const who = { res: { poll: true, queue: [], push: (m) => p.stream.push(copy(m)), end() {} }, user: { name: p.name, clientId: p.conn, userId: p.uid }, role: 'editor', uid: p.uid, sid: 's', order: !p.old };
     if (!boards.rooms.has('b')) boards.rooms.set('b', new Map());
     boards.rooms.get('b').set(p.conn, who);
     p.who = who;
     p.stream = [];
-    p.sync.dispatch({ type: 'hello', me: { userId: p.uid, clientId: p.conn }, seq: this.b.opSeq, save, ...copy(boards.structsSince(this.b, p.uid, 'editor', p.conn)), took: copy(boards.tookOf(this.b, p.conn)), board: { elements: this.table ? { t: copy(this.table) } : {} } });
+    p.sync.dispatch({ type: 'hello', me: { userId: p.uid, clientId: p.conn }, seq: this.b.opSeq, save, ...copy(boards.structsSince(this.b, p.uid, 'editor', p.conn, !p.old)), took: copy(boards.tookOf(this.b, p.conn)), board: { elements: this.table ? { t: copy(this.table) } : {} } });
   }
 
   // Der Server startet neu: Gespeichert ist die Tabelle, alles übrige Wissen ist fort
@@ -81,7 +83,11 @@ class World {
     const p = this.people.find((x) => x.sync.clientId === post.from), key = `${p.uid}|${post.body.packet}`;
     const { ops, known } = { ops: post.body.ops, known: this.notes.get(key) };
     if (known) return { ok: true, known: true, seq: known.seq, ...(known.undone.length ? { undone: known.undone } : {}), ...(known.renew ? { renew: true } : {}), save };
+    // Abgelehntes Ordnen: Der Server kann es nicht ausführen
+    const real = TableOps.applyStruct;
+    if (this.spoil) TableOps.applyStruct = (t, s) => (s.action === 'orderRows' && !this.spoil(3) ? null : real(t, s));
     const reply = copy({ ok: true, ...boards.applyOps(this.b, boards.expandPatches(this.b, ops, p.uid), { ...p.who, packet: post.body.packet, partial: !!this.partial?.(3) }), save });
+    TableOps.applyStruct = real;
     this.notes.set(key, opsSeen.noteOf(reply));
     return reply;
   }
@@ -89,23 +95,28 @@ class World {
 
 // Das Nötigste aus core.js und collab.js
 class Person {
-  constructor(world, Sync, name, uid = String(world.people.length + 1)) {
-    Object.assign(this, { world, name, uid, conn: `conn-${name}`, stream: [], replies: [], sessions: new Map(), blocked: [] });
+  // old: Seite von vor dem Update, die umgeordnete Zeilen nicht kennt
+  constructor(world, Sync, name, uid = String(world.people.length + 1), old = false) {
+    Object.assign(this, { world, name, uid, old, conn: `conn-${name}`, stream: [], replies: [], sessions: new Map(), blocked: [] });
     const s = (this.sync = new Sync('b', { id: this.uid }));
     s.renew = () => {
       s.greeting = true;
       this.again = true;
     };
+    s.on('blocked', (why) => this.blocked.push(why));
+    s.shown = () => this.t;
+    this.listen(s);
+    world.people.push(this);
+    world.connect(this);
+  }
+
+  listen(s) {
     s.on('hello', (m) => this.hello(m));
     s.on('ops', (m) => m.ops.forEach((op) => this.incoming(op, m.seq)));
     s.on('apply', (ops) => ops.forEach((op) => this.show(op)));
     s.on('struct', ({ op, seq }) => this.follow(s.structBeside(op, seq)));
     s.on('structBack', ({ structs }) => this.follow(structs));
-    s.on('blocked', (why) => this.blocked.push(why));
     s.on('textchange', ({ target, text }) => text !== undefined && this.show({ op: 'upsert', el: this.withCell(target.cell, text) }));
-    s.shown = () => this.t;
-    world.people.push(this);
-    world.connect(this);
   }
 
   withCell([r, c], text) {
@@ -199,15 +210,72 @@ class Person {
   }
 }
 
+// Die Handler aus collab.js, wie sie dort stehen. Was sie außer env brauchen, betrifft nur Anzeige und Meldungen: Es tut hier nichts.
+const collab = (() => {
+  const src = fs.readFileSync(path.join(__dirname, '../public/js/collab.js'), 'utf8'), from = src.indexOf('  let first = true;\n  s.on(\'hello\''), ops = src.indexOf("  s.on('ops', (msg) => {\n", from);
+  assert.ok(from > 0 && ops > from, 'collab.js: Handler nicht gefunden');
+  const run = new Function('env', `with (env) {\n${src.slice(from, src.indexOf('\n  });\n', ops) + 7)}}`), none = () => {};
+  return (env) => run(new Proxy(env, { has: () => true, get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : k in globalThis ? globalThis[k] : none), set: (o, k, v) => ((o[k] = v), true) }));
+})();
+
+// Dieselbe Person mit den echten Funktionen aus core.js und collab.js: Sie kann zurücknehmen und wiederholen. d: siehe core-desk.js
+class Undoer extends Person {
+  static async make(world, Sync, name, uid) {
+    Undoer.kit ||= { ...(await import(path.join(__dirname, '../public/js/merge.js'))), ...(await import(path.join(__dirname, '../public/js/text-sync.js'))) };
+    Undoer.next = await desk();
+    return new Undoer(world, Sync, name, uid);
+  }
+
+  listen(s) {
+    const d = (this.d = Undoer.next), { app } = d;
+    app.sync = s;
+    app.session = {};
+    app.loaded = true;
+    const { applyPatch, equal, idOf, textKey } = Undoer.kit;
+    collab({ s, hadView: true, applyPatch, equal, idOf, textKey, ...d, getEl: d.get, T: String, audience: null, loadElements: (els) => (app.els = new Map(Object.entries(els || {}))) });
+  }
+
+  get t() {
+    return this.d?.get('t') || null;
+  }
+
+  set t(el) {
+    if (el) this.d.app.els.set('t', el);
+    else this.d.app.els.delete('t');
+  }
+
+  struct(st) {
+    const was = this.t;
+    this.d.act(() => this.d.tableStruct(was, st));
+    return this.t !== was;
+  }
+
+  patch(cells) {
+    this.d.act(() => this.d.tablePatch(this.t, { cells }));
+  }
+}
+
 async function round(Sync, seed, opts) {
   const rnd = random(seed), trace = [], names = Array.from({ length: opts.rows || 4 }, (_, i) => `z${i}`);
-  const w = new World(names, opts.twin), A = new Person(w, Sync, 'A'), B = new Person(w, Sync, 'B', opts.twin ? '1' : '2'), people = [A, B];
+  const w = new World(names, opts.twin), make = (name, uid, old) => (opts.back ? Undoer.make(w, Sync, name, uid) : new Person(w, Sync, name, uid, old));
+  const A = await make('A', '1'), B = await make('B', opts.twin ? '1' : '2', opts.old), people = [A, B];
   if (opts.partial) w.partial = random(seed + 1); // eigener Zufall: Die übrigen Abläufe bleiben, wie sie sind
-  const wrote = [], deleted = new Set();
-  let made = 0, whole = false;
+  const shuffle = opts.order && random(seed + 2); // ebenso
+  const back = opts.back && random(seed + 4);
+  if (opts.refuse) w.spoil = random(seed + 3);
+  const wrote = [], deleted = new Set(), signs = [];
+  const signOf = (name) => String.fromCharCode(0x4e00 + (signs.includes(name) ? signs.indexOf(name) : signs.push(name) - 1)); // je Zeile ein eigenes Zeichen
+  let made = 0, whole = !!(opts.old || opts.refuse || opts.back);
   const say = (p, ...x) => trace.push(`${p.name} ${x.join(' ')}`);
   const act = (p) => {
     if (!p.t) return;
+    if (back && !back(3)) {
+      const what = back(3) ? 'undo' : 'redo';
+      say(p, what);
+      p.close();
+      return p.d[what]();
+    }
+    if (shuffle && !p.old && !shuffle(4)) return order(p);
     const k = rnd(12), c = p.column('NAME');
     if (opts.remove && !rnd(8) && !p.busy) {
       // Gelöscht und mit Rückgängig zurückgeholt: Es gilt der Stand dieser Person
@@ -237,7 +305,8 @@ async function round(Sync, seed, opts) {
       const r = 1 + rnd(p.t.rows - 1), name = p.t.cells[r]?.[c], m = p.column('MARKE');
       if (!name) return;
       say(p, 'Marke', name);
-      p.patch([[r, m, `${name}!`]]);
+      // Mit Rückgängig verschieden oft markiert: Jede Zeile hat dann mehrere Stände, die nur zu ihr passen
+      p.patch([[r, m, back ? signOf(name).repeat(1 + back(3)) : `${name}!`]]);
       wrote.push(['MARKE', name]);
     } else if (k < 11) {
       const r = 1 + rnd(p.t.rows - 1), name = [...p.sessions.keys()][0] || p.t.cells[r]?.[c];
@@ -260,6 +329,16 @@ async function round(Sync, seed, opts) {
       p.t = n;
       p.sync.upsert(n, prev);
     }
+  };
+  // Zeilen ordnen: nach einer Spalte, oder ein Stück davon beliebig
+  const order = (p) => {
+    let st = TableOps.sortRows(p.t, [{ c: shuffle(p.t.cols), desc: !shuffle(2) }], 'de');
+    if (!st || !shuffle(2)) {
+      const at = 1 + shuffle(p.t.rows - 1), n = Math.min(p.t.rows - at, 2 + shuffle(5)), left = Array.from({ length: n }, (_, i) => i);
+      st = { action: 'orderRows', at, order: Array.from({ length: n }, () => left.splice(shuffle(left.length), 1)[0]) };
+    }
+    say(p, 'ordnet', st.at, st.order.join());
+    p.struct(st);
   };
   const move = async (quiet) => {
     const p = people[rnd(2)], k = rnd(quiet ? 5 : 8);
@@ -340,11 +419,16 @@ async function round(Sync, seed, opts) {
   assert.ok(!people.some((p) => p.busy), `kommt nicht zur Ruhe: ${said()}`);
   for (const p of people) assert.strictEqual(JSON.stringify(p.t.cells), JSON.stringify(t.cells), `${p.name} zeigt etwas anderes: ${said()}`);
   assert.ok(at.every((c) => c >= 0), `Kopfzeile fehlt: ${said()}`);
+  // Zurückgenommenes führt TextOps mit Fremdem zusammen. Auch von einem Bruchstück muss es das Zeichen dieser Zeile sein.
+  const marked = (mark, name) => (back ? [...mark].every((x) => x === signOf(name)) : !mark || mark === `${name}!`);
   const seen = new Map();
   for (const row of t.cells.slice(1)) {
     const [name, mark, text] = at.map((c) => row[c]);
-    assert.ok((!mark || mark === `${name}!`) && (!text || text.split('~').every((x, i, all) => (i === all.length - 1 ? x === '' : x === `${name}A` || x === `${name}B`))), `falsche Zeile: ${JSON.stringify(row)} ${said()}`);
-    assert.ok(!name || !seen.has(name), `doppelte Zeile ${name}: ${said()}`);
+    // Nach Rückgängig kann der Name einer Zeile fehlen, in der sonst schon etwas steht
+    if (back && !name) continue;
+    assert.ok(marked(mark, name) && (!text || text.split('~').every((x, i, all) => (i === all.length - 1 ? x === '' : x === `${name}A` || x === `${name}B`))), `falsche Zeile: ${JSON.stringify(row)} ${said()}`);
+    // Nehmen beide dasselbe Löschen zurück, steht die Zeile zweimal da
+    assert.ok(back || !name || !seen.has(name), `doppelte Zeile ${name}: ${said()}`);
     assert.ok(row.every((v, c) => !v || at.includes(c)), `falsche Spalte: ${JSON.stringify(row)} ${said()}`);
     if (name) seen.set(name, { MARKE: mark, TEXT: text });
   }
@@ -363,7 +447,13 @@ async function round(Sync, seed, opts) {
   const { Sync } = await import(path.join(__dirname, '../public/js/sync.js'));
   const RUNS = Number(process.env.RUNS) || 400, first = Number(process.env.SEED) || 1;
   const kinds = [['gleichzeitig', { steps: 14 }], ['Störungen', { steps: 14, flaky: true }], ['Rückgängig als ganzer Stand', { steps: 12, undo: 'whole' }], ['Rückgängig als Umbau', { steps: 12, undo: 'steps', flaky: true }], ['volle Tabelle', { steps: 8, rows: 198 }, 0.1],
-    ['Neustart des Servers', { steps: 14, flaky: true, restart: true }], ['gelöscht und zurückgeholt', { steps: 14, flaky: true, remove: true }], ['private Tabelle in zwei Fenstern', { steps: 14, twin: true, flaky: true }], ['gelöscht, Pakete teils unvollständig', { steps: 14, flaky: true, remove: true, partial: true }, 0]];
+    ['Neustart des Servers', { steps: 14, flaky: true, restart: true }], ['gelöscht und zurückgeholt', { steps: 14, flaky: true, remove: true }], ['private Tabelle in zwei Fenstern', { steps: 14, twin: true, flaky: true }], ['gelöscht, Pakete teils unvollständig', { steps: 14, flaky: true, remove: true, partial: true }]];
+  // Dieselben Arten noch einmal, in denen auch jemand Zeilen ordnet
+  for (const [name, opts, share = 1] of [...kinds]) kinds.push([`${name}, mit Ordnen`, { ...opts, order: true }, share / 2]);
+  kinds.push(['Ordnen wird abgelehnt', { steps: 14, order: true, refuse: true, flaky: true }], ['Ordnen neben einer alten Seite', { steps: 14, order: true, old: true, flaky: true }]);
+  // Mit den echten Schritten im Verlauf: Rückgängig und Wiederholen, während andere ordnen und umbauen
+  kinds.push(['mit Rückgängig', { steps: 16, order: true, back: true }, 0.5], ['mit Rückgängig und Störungen', { steps: 16, order: true, back: true, flaky: true }, 0.5], ['mit Rückgängig, Ordnen abgelehnt', { steps: 16, order: true, back: true, refuse: true }, 0.5], ['mit Rückgängig und Neustart', { steps: 14, order: true, back: true, flaky: true, restart: true }, 0.5]);
+  const wanted = kinds.filter(([name]) => !process.env.KIND || name.includes(process.env.KIND));
   let bad = 0;
   {
     // Zelle geleert, dann Neustart des Servers: Steht dort inzwischen etwas Drittes, ist es vielleicht eine andere Zeile
@@ -373,8 +463,149 @@ async function round(Sync, seed, opts) {
     assert.deepStrictEqual(['a', '', 'neu'].map((v) => p.sync.unmoved('t', now(v))), [true, true, false], 'unverändert ist nur, was bekannt oder das Eigene ist');
     clearTimeout(p.sync.flushTimer);
   }
-  const rare = { 'Rückgängig als ganzer Stand': [8200342], 'gelöscht und zurückgeholt': [500600, 501328, 1006062, 1008341], 'volle Tabelle': [7503063], 'gelöscht, Pakete teils unvollständig': [1000805, 1001764, 4000648] };
-  for (const [name, opts, share = 1] of kinds) {
+  if ('mit Rückgängig'.includes(process.env.KIND || 'mit Rückgängig')) {
+    // Der Schritt „dann“ in z3, während jemand anderes ordnet. first: was danach zuerst ankommt
+    const run = async (label, go, want) => {
+      const w = new World(['z1', 'z2', 'z3']), A = await Undoer.make(w, Sync, 'A', '1'), B = await Undoer.make(w, Sync, 'B', '2');
+      const settle = async () => {
+        for (let i = 0; i < 30; i++) {
+          for (const p of [A, B]) p.sync.flush();
+          for (const post of posts.splice(0)) post.answer(200, w.take(post));
+          for (const p of [A, B]) while (p.stream.length) p.sync.dispatch(p.stream.shift());
+          await turn();
+        }
+      };
+      const mark = (p, name, text) => p.patch([[p.find(name), 1, text]]);
+      await go({ w, A, B, settle, mark });
+      await settle();
+      for (const p of [A, B]) clearTimeout(p.sync.flushTimer);
+      for (const p of [A, B]) assert.deepStrictEqual(p.t.cells.slice(1).map((x) => x.slice(0, 2).join(':')), want, `${label}, ${p.name}`);
+    };
+    const answer = async (w, p) => {
+      p.sync.flush();
+      await turn();
+      const [post] = posts.splice(posts.findIndex((x) => x.from === p.sync.clientId), 1), reply = w.take(post);
+      return async () => {
+        post.answer(200, reply);
+        await turn();
+        await turn();
+      };
+    };
+    // Die Umordnung kommt an, während das eigene Löschen noch unterwegs ist: Sie passt nicht auf die schon kleinere Tabelle
+    await run('eigenes Löschen unterwegs', async ({ w, A, B, settle, mark }) => {
+      mark(B, 'z3', 'erst');
+      await settle();
+      B.struct({ action: 'deleteRows', at: 1, count: 1 });
+      mark(B, 'z3', 'dann');
+      A.struct({ action: 'orderRows', at: 1, order: [0, 2, 1] });
+      await (await answer(w, A))();
+      while (B.stream.length) B.sync.dispatch(B.stream.shift());
+      assert.deepStrictEqual(B.t.cells.slice(1).map((x) => x.slice(0, 2).join(':')), ['z3:dann', 'z2:']);
+      B.d.undo();
+    }, ['z3:erst', 'z2:']);
+    // Die Antwort auf die eigene Eingabe bringt den ganzen Stand mit, bevor die Umordnung im Live-Stream ankommt
+    await run('Antwort vor dem Live-Stream', async ({ w, A, B, settle, mark }) => {
+      mark(B, 'z3', 'erst');
+      await settle();
+      mark(B, 'z3', 'dann');
+      A.struct({ action: 'orderRows', at: 1, order: [1, 2, 0] });
+      await (await answer(w, A))();
+      await (await answer(w, B))();
+      assert.strictEqual(B.find('z3'), 1, 'der ganze Stand ist da, der Live-Stream noch nicht');
+      B.d.undo();
+    }, ['z3:erst', 'z1:', 'z2:']);
+    const said = (p) => p.d.said.filter((x) => /inzwischen von anderen/.test(x.text)).length, marks = (p) => p.t.cells.slice(1).map((x) => x.slice(0, 2).join(':')).join(' ');
+    const refused = async (w, settle) => {
+      w.spoil = () => 0;
+      await settle();
+      w.spoil = null;
+    };
+    // Der Server lehnt die Umordnung ab: Nur ihr Schritt entfällt, die davor und danach treffen ihre Zeile, ohne Hinweis
+    await run('Ordnen abgelehnt', async ({ w, B, settle, mark }) => {
+      mark(B, 'z3', 'erst');
+      mark(B, 'z3', 'dann');
+      await settle();
+      B.struct({ action: 'orderRows', at: 1, order: [2, 0, 1] });
+      B.sync.flush();
+      await turn();
+      mark(B, 'z1', 'danach');
+      await refused(w, settle);
+      assert.strictEqual(marks(B), 'z1:danach z2: z3:dann', 'abgelehnt');
+      B.d.undo();
+      assert.strictEqual(marks(B), 'z1: z2: z3:dann', 'der Schritt danach');
+      B.d.undo();
+      assert.strictEqual(said(B), 0, 'ohne Hinweis');
+    }, ['z1:', 'z2:', 'z3:erst']);
+    // Ebenso, aber in der abgelehnten war eine fremde Umordnung aufgegangen: Wo die Zeilen der Schritte davor stehen, ist dann offen
+    await run('Ordnen abgelehnt neben fremdem Ordnen', async ({ w, A, B, settle, mark }) => {
+      for (const [name, text] of [['z1', 'eins'], ['z2', 'zwei'], ['z3', 'erst'], ['z3', 'dann']]) mark(B, name, text);
+      await settle();
+      A.struct({ action: 'orderRows', at: 1, order: [0, 2, 1] });
+      A.d.act(() => A.d.tablePatch(A.t, { styles: [[1, 2, { rs: 2 }]] }));
+      B.struct({ action: 'orderRows', at: 1, order: [2, 1, 0] });
+      B.sync.flush();
+      await turn();
+      const held = posts.splice(posts.findIndex((x) => x.from === B.sync.clientId), 1)[0];
+      await (await answer(w, A))();
+      posts.push(held);
+      await settle();
+      assert.strictEqual(marks(B), 'z1:eins z3:dann z2:zwei', 'abgelehnt');
+      B.d.undo();
+      assert.strictEqual(said(B), 1, 'mit Hinweis');
+    }, ['z1:eins', 'z3:dann', 'z2:zwei']);
+    // Eine Eingabe und gleich danach Zeilen zurücknehmen: Der noch nicht gesendete Text zieht mit um
+    for (const st of [{ action: 'insertRows', at: 1, count: 1 }, { action: 'deleteRows', at: 1, count: 1 }]) await run(`${st.action} gleich zurück`, async ({ B, settle, mark }) => {
+      mark(B, 'z3', 'erst');
+      B.struct(st);
+      mark(B, 'z3', 'dann');
+      await settle();
+      B.d.undo();
+      B.d.undo();
+      assert.strictEqual(marks(B), 'z1: z2: z3:erst');
+    }, ['z1:', 'z2:', 'z3:erst']);
+    // Dasselbe beim Wiederholen: Es trägt eine neue Kennung
+    await run('Wiederholen abgelehnt', async ({ w, B, settle, mark }) => {
+      mark(B, 'z3', 'erst');
+      mark(B, 'z3', 'dann');
+      B.struct({ action: 'orderRows', at: 1, order: [2, 0, 1] });
+      await settle();
+      B.d.undo();
+      await settle();
+      B.d.redo();
+      await refused(w, settle);
+      assert.strictEqual(marks(B), 'z1: z2: z3:dann', 'abgelehnt');
+      B.d.undo();
+      assert.strictEqual(said(B), 0, 'ohne Hinweis');
+    }, ['z1:', 'z2:', 'z3:erst']);
+    // Die Umordnung lässt sich nicht zurücknehmen, weil jemand Zellen verbunden hat: Schritte davor zählen noch ohne sie und lassen die Zellen in Ruhe
+    await run('Ordnen bleibt stehen', async ({ A, B, settle, mark }) => {
+      mark(B, 'z3', 'erst');
+      mark(B, 'z3', 'dann');
+      B.struct({ action: 'orderRows', at: 1, order: [2, 0, 1] });
+      await settle();
+      A.d.act(() => A.d.tablePatch(A.t, { styles: [[2, 2, { rs: 2 }]] }));
+      await settle();
+      B.d.undo();
+      B.d.undo();
+      assert.strictEqual(said(B), 2, 'mit Hinweis');
+    }, ['z2:', 'z3:dann', 'z1:']);
+    // Als Ganzes ersetzt: Niemand weiß, wo die Zeilen stehen
+    await run('als Ganzes ersetzt', async ({ w, A, B, settle, mark }) => {
+      mark(B, 'z3', 'erst');
+      mark(B, 'z3', 'dann');
+      await settle();
+      const t = A.t, cells = [t.cells[0], t.cells[3], t.cells[1], t.cells[2]];
+      A.sync.remove('t', t);
+      A.sync.upsert({ ...t, cells });
+      A.t = { ...t, cells };
+      await settle();
+      assert.strictEqual(marks(B), 'z3:dann z1: z2:', 'ersetzt');
+      B.d.undo();
+    }, ['z3:dann', 'z1:', 'z2:']);
+    console.log('ok  mit Rückgängig, feste Fälle');
+  }
+  const rare = { 'Rückgängig als ganzer Stand': [8200342], 'gelöscht und zurückgeholt': [500600, 501328, 1006062, 1008341, 701352], 'volle Tabelle': [7503063], 'gelöscht, Pakete teils unvollständig': [1000805, 1001764, 4000648, 512497, 701352], 'Ordnen wird abgelehnt': [2243, 3979, 206922], 'Ordnen neben einer alten Seite': [560, 4030], 'mit Rückgängig': [418], 'mit Rückgängig, Ordnen abgelehnt': [659], 'mit Rückgängig und Neustart': [1526] };
+  for (const [name, opts, share = 1] of wanted) {
     const wrong = [], n = Math.ceil(RUNS * share);
     for (const seed of rare[name] || []) await round(Sync, seed, opts).catch((e) => wrong.push(e.message)); // seltene Fälle
     for (let i = 0; i < n; i++) {

@@ -221,5 +221,117 @@ for (let seed = 1; seed <= RUNS; seed++) {
   eq(Ops.asSteps(more, { ...empty, unbekannt: 1 }, 2), null, 'unbekannte Felder: nur im Ganzen');
 }
 
+/* ---------------- Zeilen ordnen ---------------- */
+
+{
+  const first = (t) => t.cells.map((r) => r[0]).join(' ');
+  let t = Ops.applyPatch(table(5, 3), { cells: ['K', 'a', 'b', 'c', 'd'].map((v, r) => [r, 0, v]), styles: [[1, 0, { b: true }]], props: { rowH: [0.1, 0.5, 0.1, 0.2, 0.1] } });
+  const st = { action: 'orderRows', at: 1, order: [2, 0, 1] }, next = Ops.applyStruct(t, st);
+  eq([first(next), next.styles[3][0], next.rowH.map((v) => Math.round(v * 10))], ['K b c a d', { b: true }, [1, 1, 2, 5, 1]], 'Inhalt, Format und Höhe wandern mit');
+  eq(first(Ops.inverse(Ops.lines(st)).flatMap(Ops.structs).reduce(Ops.applyStruct, next)), 'K a b c d', 'Umkehrung');
+  eq([[0, 0], [1, 1], [3, 0], [4, 0]].map(([r, c]) => Ops.mapCell(st, r, c)), [[0, 0], [3, 1], [2, 0], [4, 0]], 'mapCell');
+  eq([[0, 0], [1], [0, 2], [0, 1.5], ['0', '1'], [-1, 0], [[0], 1], null, 'x', {}, Array.from({ length: 201 }, (_, i) => i)].map((order) => [Ops.isOrder(order), !!Ops.applyStruct(t, { action: 'orderRows', at: 1, order })]), Array(11).fill([false, false]), 'keine vollständige Umordnung');
+  eq([Ops.applyStruct(t, { ...st, at: 3 }), Ops.applyStruct(t, { ...st, at: -1 })], [null, null], 'reicht über die Tabelle hinaus');
+  check(Ops.applyStruct(t, { action: 'orderRows', at: 0, order: [] }) === t, 'leer: nichts zu tun');
+
+  // Verbundene Zellen: waagerechte wandern mit, senkrechte dürfen nicht reißen
+  const wide = merge(t, [1, 0, 1, 2]), tall = merge(t, [1, 1, 2, 1]);
+  eq(Ops.merges(Ops.applyStruct(wide, st)), [[3, 0, 3, 2]], 'waagerecht verbunden');
+  eq([Ops.applyStruct(tall, st), Ops.orderBlocked(tall, st)], [null, 'merge'], 'senkrecht verbunden');
+  eq(Ops.merges(Ops.applyStruct(tall, { ...st, order: [1, 2, 0] })), [[2, 1, 3, 1]], 'bleibt sie beisammen, geht es');
+  eq([Ops.orderBlocked(t, st), Ops.orderBlocked(Ops.applyPatch(t, { cells: [[4, 1, '=SUMME(A2:A3)']] }), st), Ops.orderBlocked(Ops.applyPatch(t, { cells: [[4, 1, '=SUMME(A2:A4)']] }), st)], [null, 'formula', null], 'Bereich über einen Teil der Zeilen');
+
+  // Nach Spalten ordnen
+  const sorted = (cells, by, def, more) => {
+    const x = { ...table(cells.length, cells[0].length), cells, ...(def ? { colDefs: [def, ...Array(cells[0].length - 1).fill(null)] } : {}), ...more }, s = Ops.sortRows(x, by, 'de');
+    return s && first(Ops.applyStruct(x, s));
+  };
+  const col = (...list) => ['K', ...list].map((v) => [v]), up = [{ c: 0 }], down = [{ c: 0, desc: true }];
+  eq(sorted(col('10', 'b', '', '9', 'Ä', '1.000,5'), up), 'K 9 10 1.000,5 Ä b ', 'ohne Typ: Zahlen, Texte, Leeres');
+  eq(sorted(col('10', 'b', '', '9', 'ä'), down), 'K 10 9 b ä ', 'absteigend, Leeres bleibt hinten');
+  eq(sorted(col('10 €', 'offen', '', '9 €', '=4*3'), up, { t: 'currency' }), 'K 9 € 10 € =4*3 offen ', 'Zahlen nach Wert, Unpassendes danach');
+  eq(sorted(col('02.01.2026', '2025-12-31', 'x', '1.1.2026'), down, { t: 'date' }), 'K 02.01.2026 1.1.2026 2025-12-31 x', 'Datum');
+  eq(sorted(col('fertig', 'Offen', 'weg', 'läuft'), up, { t: 'select', opts: [{ n: 'offen' }, { n: 'läuft' }, { n: 'fertig' }] }), 'K Offen läuft fertig weg', 'Auswahl in der Reihenfolge der Optionen');
+  eq(sorted(col('Teil 10', 'Teil 9'), up, { t: 'person' }), 'K Teil 9 Teil 10', 'Texte mit Zahlen');
+  eq(sorted([['K', 'x'], ['c', '1'], ['b', '2'], ['a', '1']], [{ c: 1 }]), 'K c a b', 'Gleichstand: Reihenfolge bleibt');
+  eq(sorted([['K', 'x'], ['c', '1'], ['b', '2'], ['a', '1']], [{ c: 1, desc: true }, { c: 0 }]), 'K b a c', 'zwei Spalten');
+  eq([sorted(col('a', 'b'), up), sorted(col('b'), up), sorted([['b'], ['a']], up, null, { header: false })], [null, null, 'a b'], 'schon geordnet, eine Zeile, ohne Kopfzeile');
+  eq(Ops.sortBlock({ ...table(6, 2), cells: [['K', ''], ['b', '2'], ['', ''], ['a', '1'], ['', '=SUMME(B2:B4)'], ['', ' ']] }), { at: 1, count: 3 }, 'Ergebniszeile und leere Zeilen am Ende zählen nicht');
+}
+
+// Gleichzeitige Umbauten in jeder Paarung, auch Umkehrungen: In beiden Reihenfolgen liegt am Ende jede Zeile an derselben Stelle. Danach ganze Folgen:
+// Auf diese Weise rechnen Browser (passOwn) und Server (unknownTo) auf verschiedenen Wegen dasselbe.
+{
+  // Der einfache Zufall oben hängt von Zug zu Zug zu sehr zusammen: Einzelne Paarungen kämen nie vor
+  let a = 4711;
+  const rnd = (n) => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(a ^ (a >>> 15), 1 | a);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) % n;
+  };
+  const done = new Map();
+  let next = 100;
+  const some = (n) => {
+    const kind = rnd(5), axis = kind && !rnd(5) ? 'Cols' : 'Rows';
+    if (kind < 3) {
+      const at = rnd(n - 1), left = Array.from({ length: 2 + rnd(n - at - 1) }, (_, i) => i), order = [];
+      while (left.length) order.push(left.splice(rnd(left.length), 1)[0]);
+      return { action: 'orderRows', at, order };
+    }
+    const count = 1 + rnd(3);
+    return kind === 3 ? { action: `insert${axis}`, at: rnd(n + 1), count } : { action: `delete${axis}`, at: rnd(n - count + 1), count };
+  };
+  const play = (state, line) => Ops.structs(line).reduce(([rows, cols], s) => {
+    const list = s.action.endsWith('Rows') ? [...rows] : [...cols], was = [...list];
+    if (s.action === 'orderRows') s.order.forEach((k, i) => (list[s.at + k] = was[s.at + i]));
+    else list.splice(s.at, ...(s.action.startsWith('delete') ? [s.count] : [0, ...Array.from({ length: s.count }, (_, i) => `${line.mark}${i}`)]));
+    was.forEach((x, i) => {
+      const m = Ops.mapCell(s, ...(s.action.endsWith('Rows') ? [i, 0] : [0, i]));
+      check((m ? list[m[s.action.endsWith('Rows') ? 0 : 1]] : undefined) === (list.includes(x) ? x : undefined), `mapCell: ${JSON.stringify(s)}`);
+    });
+    return s.action.endsWith('Rows') ? [list, cols] : [rows, list];
+  }, state);
+  const start = () => [Array.from({ length: 6 + rnd(3) }, (_, i) => i), Array.from({ length: 6 }, (_, i) => i)];
+  const line = (state) => {
+    // Umkehrung eines Umbaus dieser Größe oder ein Umbau selbst
+    const s = Ops.lines(some(Math.min(state[0].length, state[1].length))), back = !rnd(3) && Ops.inverse(s);
+    return { ...(back && back.length === 1 && (!back[0].gone || back[0].gone.at(-1) < Math.min(state[0].length, state[1].length)) ? back[0] : s), mark: `n${next++}.` };
+  };
+  const kindOf = (l) => (l.order ? 'ordnen' : l.gone ? 'löschen' : 'einfügen') + l.axis;
+  for (let i = 0; i < 40000 && !failed; i++) {
+    const s = start(), f = line(s), o = line(s), [f2, o2] = Ops.cross(f, o);
+    done.set(`${kindOf(f)}/${kindOf(o)}`, true);
+    eq(play(play(s, f), o2), play(play(s, o), f2), `gleichzeitig ${JSON.stringify([f, o])}`);
+    if (f.order && o.order && f.at < o.at + o.order.length && o.at < f.at + f.order.length) eq(Ops.structs(f2), [], 'die spätere Umordnung gilt');
+  }
+  eq(done.size, 25, 'alle Paarungen kommen vor');
+  for (let i = 0; i < 8000 && !failed; i++) {
+    const s = start(), run = (n) => {
+      const list = [];
+      for (let k = 0, cur = s; k < n; k++) {
+        if (Math.min(cur[0].length, cur[1].length) < 5) break;
+        list.push(line(cur));
+        cur = play(cur, list.at(-1));
+      }
+      return list;
+    };
+    const theirs = run(3), own = run(3), end = (list, from) => list.reduce(play, from);
+    let mine = own, last = [];
+    for (const f of theirs) {
+      let cur = f;
+      mine = mine.map((o) => {
+        const [a, b] = Ops.cross(cur, o);
+        cur = a;
+        return b;
+      });
+      last.push(cur);
+    }
+    eq(end(mine, end(theirs, s)), end(last, end(own, s)), `Folgen ${JSON.stringify([theirs, own])}`);
+    // Über die Leitung geht ein Umbau als { at, order }: Dabei ändert sich nichts
+    for (const o of mine) eq(Ops.lines(JSON.parse(JSON.stringify(Ops.asOne(o)))), JSON.parse(JSON.stringify({ ...o, mark: undefined })), 'asOne und lines');
+  }
+}
+
 console.log(failed ? `${failed} Abweichungen` : `Verbundene Zellen: Einzelfälle und ${RUNS} zufällige Folgen bestanden`);
 process.exit(failed ? 1 : 0);

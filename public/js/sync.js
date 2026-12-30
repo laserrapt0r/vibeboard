@@ -364,7 +364,7 @@ export class Sync {
     this.transport = 'sse';
     this.greeting = true;
     this.watchStream();
-    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 2, incognito: 1 });
+    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 2, incognito: 1, order: 1 });
     let greeted = false;
     let failures = 0;
     clearTimeout(this.sseTimer);
@@ -445,7 +445,7 @@ export class Sync {
     this.transport = 'poll';
     this.emit('transport', 'poll');
     const loop = ++this.pollLoop;
-    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 2, incognito: 1 });
+    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 2, incognito: 1, order: 1 });
     while (!this.stopped && this.pollLoop === loop) {
       this.greeting = true;
       try {
@@ -574,25 +574,41 @@ export class Sync {
     return ![...this.sending.flat(), ...this.unsent()].some((o) => (o.op === 'ttext' && textKey(o) === textKey(target)) || (o.op === 'cardText' && o.id === target.id));
   }
 
-  // Pakete unterwegs, deren Inhalt in dem, was vom Server kam, noch nicht steckt (siehe took)
+  // Pakete unterwegs, deren Inhalt in dem, was vom Server kam, noch nicht steckt (siehe took). Steckt nur ein Teil darin, zählt der Rest.
   get open() {
-    return this.sending.filter((part) => !this.sent.get(part)?.took);
+    return this.sending.flatMap((part) => {
+      const m = this.sent.get(part);
+      return !m?.took ? [part] : m.rest ? [m.rest] : [];
+    });
+  }
+
+  /** Das Paket ist ausgeführt, mit tables nur das zu diesen Tabellen: Alles Übrige klärt erst die Antwort. Liefert, was ausgeführt ist. */
+  arrived(part, tables) {
+    const m = this.sent.get(part), known = tables && new Set(tables), done = (o) => !known || (tracked(o) && known.has(idOf(o)));
+    m.took = done;
+    if (known) m.rest = part.filter((o) => !done(o));
+    return part.filter(done);
   }
 
   /**
    * Dieses eigene Paket steckt ab hier in allem, was der Live-Stream bringt, auch wenn die Antwort darauf noch aussteht. Bliebe es offen, käme ein eigener
-   * Umbau in einem ganzen Stand der Tabelle doppelt vor.
+   * Umbau in einem ganzen Stand der Tabelle doppelt vor. part statt packet: Es wurde nicht alles übernommen. Entschieden ist aber das zu den Tabellen in
+   * tables, und abgelehnt sind davon nur die Umbauten in undone. Sie gehören an diese Stelle im Stream: Was er danach bringt, zählt schon ohne sie.
    */
-  took({ packet, seq }) {
+  took({ packet, part: some, tables, undone = [], seq }) {
     this.ownSeq = seq;
-    const part = packet && this.sending.find((p) => this.sent.get(p)?.packet === packet), m = part && this.sent.get(part);
-    if (!part || m.took) return;
-    m.took = true;
-    this.decided(part, seq, () => true);
-    this.noteStructs(part, seq);
-    this.noteTables(part, seq);
-    this.merge.acked(part.filter((o) => !o[VOID]), seq);
-    this.replay(part, seq);
+    const key = packet || some, part = key && this.sending.find((p) => this.sent.get(p)?.packet === key);
+    if (!part || this.sent.get(part).took) return;
+    const refused = new Set(undone), failed = (o) => refused.size > 0 && o.op === 'tstruct' && refused.has(o.opId) && tables.includes(o.id), ids = [...new Set(part.filter(failed).map((o) => o.id))];
+    for (const id of ids) this.moveBack(id, (this.ownStructs.get(id) || []).filter((e) => part.includes(e.op) && failed(e.op)), seq);
+    const done = this.arrived(part, some && tables), clear = this.decided(done, seq, (o) => !failed(o));
+    for (const o of done) if (failed(o)) o[VOID] = true;
+    for (const id of clear) this.knows(id, seq);
+    this.noteStructs(done, seq);
+    this.noteTables(done, seq);
+    this.merge.acked(done.filter((o) => !o[VOID]), seq);
+    this.replay(done, seq);
+    if (ids.length) this.emit('apply', ids.map((id) => this.resolved(id)).filter(Boolean));
   }
 
   noteStructs(part, seq) {
@@ -756,9 +772,11 @@ export class Sync {
    */
   passOwn(id, s, seq, done = [], after = null) {
     const Table = globalThis.TableOps, own = this.ownStructs.get(id) || [], open = this.openOps(id);
+    // Nie zurück: Überholt der Live-Stream die Antwort auf ein abgelehntes Paket, ist schon Späteres bekannt
+    const since = (op) => (seq === undefined ? {} : { sb: Math.max(op.sb ?? 0, seq) });
     const step = (e) => {
       [s, e.s] = Table.cross(s, e.s);
-      Object.assign(e.op, Table.asOne(e.s), seq === undefined ? {} : { sb: seq });
+      Object.assign(e.op, Table.asOne(e.s), since(e.op));
     };
     // Bestätigte stehen in keinem Paket mehr, sie kommen vor allem Offenen
     let from = after ? own.indexOf(after) + 1 : 0;
@@ -767,15 +785,16 @@ export class Sync {
     for (const o of open.slice(start + 1)) {
       const e = o.op === 'tstruct' && own.find((x) => x.op === o);
       if (e) step(e);
-      else if (o.op === 'tpatch') Object.assign(o, Table.relocatePatch(o, Table.structs(s)), seq === undefined ? {} : { sb: seq });
+      else if (o.op === 'tpatch') Object.assign(o, Table.relocatePatch(o, Table.structs(s)), since(o));
     }
     return Table.structs(s);
   }
 
-  /** Aus eigenen Umbauten wurde nichts: Alles, was danach kam, und die offenen Eingaben zählen wieder ohne sie. Liefert, was dafür umzuziehen ist. */
+  /** Aus eigenen Umbauten wurde nichts: Alles, was danach kam, und die offenen Eingaben zählen wieder ohne sie. Liefert, was dafür umzuziehen ist.
+   *  Den ältesten zuerst, wie unknownTo auf dem Server: Bei Umordnungen käme in anderer Folge etwas anderes heraus. */
   undoStructs(id, failed, seq) {
     const out = [];
-    for (const e of failed.reverse()) {
+    for (const e of failed) {
       if (!this.ownStructs.get(id)?.includes(e)) continue;
       for (const s of globalThis.TableOps.inverse(e.s)) out.push(...this.passOwn(id, s, seq, [], e));
       this.setStructs(id, this.ownStructs.get(id).filter((x) => x !== e));
@@ -787,9 +806,9 @@ export class Sync {
   catchUp({ structs = [], structFrom = 0, took = [], board }) {
     const late = new Map(); // Tabelle -> ab wann Umbauten hier noch fehlen, siehe replay
     for (const part of this.sending) {
-      if (!took.includes(this.sent.get(part)?.packet)) continue;
-      this.sent.get(part).took = true;
-      for (const o of part) {
+      const key = this.sent.get(part)?.packet, hit = key && took.find((x) => x === key || x.part === key);
+      if (!hit) continue;
+      for (const o of this.arrived(part, hit.tables)) {
         const id = (o.op === 'upsert' || o.op === 'delete') && idOf(o);
         if (!this.skipped.has(id)) continue;
         late.set(id, this.skipped.get(id)[0].seq - 1);
@@ -801,7 +820,7 @@ export class Sync {
     const known = new Map(structs.map((x) => [x.id, x])), pending = [...this.pendingOps(), ...[...this.texts.map.values()].filter((s) => s.target.cell).map((s) => s.target)];
     for (const id of new Set([...known.keys(), ...pending.filter((o) => o.cell || o.sb !== undefined).map((o) => o.id)])) {
       const { list, from: reach } = known.get(id) || { list: [], from: structFrom };
-      const from = late.get(id) ?? Math.max(this.lastSeq, this.structSeen.get(id) || 0), failed = [];
+      const from = late.get(id) ?? Math.max(this.lastSeq, this.structSeen.get(id) || 0);
       if (from < reach || !board?.elements[id]) {
         // Inzwischen gelöscht: Kommt sie wieder, dann vielleicht in einem anderen Stand.
         // Was seitdem geschah, weiß auch der Server nicht mehr, etwa nach einem Neustart. Steht noch alles, wo es war, gilt das Offene weiter.
@@ -818,9 +837,8 @@ export class Sync {
         }
         const e = own && (this.ownStructs.get(id) || []).find((x) => x.seq === undefined && x.op.opId === own);
         if (e && done) e.seq = seq;
-        else if (e) failed.push(e);
+        else if (e) this.moveBack(id, [e], seq); // gleich hier: Was in der Liste danach kommt, zählt schon ohne ihn
       }
-      this.moveBack(id, failed, this.streamSeq);
       if (this.unsure.has(id)) this.knows(id, this.streamSeq);
     }
   }
@@ -842,7 +860,7 @@ export class Sync {
 
   moveBack(id, failed, seq) {
     const structs = failed.length ? this.undoStructs(id, failed, seq) : [];
-    if (structs.length) this.emit('structBack', { id, structs });
+    if (failed.length) this.emit('structBack', { id, structs, opIds: failed.map((e) => e.op.opId) });
   }
 
   incomingPartial(op, seq) {
@@ -1038,6 +1056,7 @@ export class Sync {
         this.sending = this.sending.filter((x) => x !== ops);
         const refused = new Set((res.rejected || []).map((x) => x.id));
         const failed = new Map(); // Tabelle -> Umbauten, aus denen nichts wurde
+        const fresh = (o) => !m.took?.(o); // gilt nicht schon seit took
         const clear = this.decided(ops, res.seq, (o) => r.ok && !refused.has(o.id) && !res.undone?.includes(o.opId));
         for (const o of ops) {
           if (o.op !== 'tstruct') continue;
@@ -1048,13 +1067,17 @@ export class Sync {
         }
         if (r.ok) {
           const taken = ops.filter((o) => !tracked(o) || !refused.has(idOf(o)));
-          if (!m.took) this.merge.acked(taken.filter((o) => !o[VOID]), res.seq);
+          this.merge.acked(taken.filter((o) => fresh(o) && !o[VOID]), res.seq);
           this.noteTables(taken, res.seq);
           // Auch aus Paketen mit unklarem Ausgang: Kamen sie nicht an, brächten sie sonst Älteres zurück
           const waiting = [...this.sending.filter((part) => !this.started.has(part) || this.sent.get(part)?.failed), ...this.older];
           taken.forEach((o) => supersede(this.queue, o));
           supersedeParts(waiting, taken);
-          for (const part of waiting) this.indexes.delete(part);
+          for (const part of waiting) {
+            const w = this.sent.get(part);
+            this.indexes.delete(part);
+            if (w?.rest) w.rest = part.filter((o) => !w.took(o));
+          }
           this.older = this.older.filter((part) => part.length);
         }
         const direct = [];
@@ -1080,7 +1103,7 @@ export class Sync {
           else this.moveBack(id, list, res.undone ? res.seq : undefined);
         }
         for (const id of clear) this.knows(id, res.seq);
-        if (r.ok && !m.took) this.replay(ops, res.seq);
+        if (r.ok) this.replay(ops.filter(fresh), res.seq);
         if (res.marks && res.marks.length) this.emit('marks', res.marks);
         // Zurückgenommenes auch dann anzeigen, wenn es einen Abgleich-Eintrag hat (z. B. mitgewanderte Kommentare)
         const ids = new Set([...ops.filter(tracked).map(idOf), ...direct.map(idOf), ...(res.revert || []).map(idOf)]);

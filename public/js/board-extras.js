@@ -4,7 +4,7 @@ import { TEMPLATE_LANGS } from './gallery.js';
 import { T, LOCALE } from './i18n.js';
 import { h, api, ICONS, toast, modal, colorName, listFits } from './util.js';
 import { app, getEl, act, updateEl, rerenderAll, collectForCopy, freeLooseEnds, $ } from './core.js';
-import { signIcon, popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
+import { signIcon, popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel, tableViewItem } from './ui.js';
 import { REACTIONS, REACT_TYPES, cardTags } from './render.js';
 import { bringDocs } from './doc-copy.js';
 import { cardFilesItem } from './card-files.js';
@@ -37,7 +37,7 @@ app.on('reactMenu', (el, e) => {
   // Unsichtbarer Anker an der Mausposition
   const a = h('span', { style: { position: 'fixed', left: e.clientX + 'px', top: e.clientY + 'px', width: '1px', height: '1px' } });
   document.body.append(a);
-  const pop = reactPicker(a, el, cardFilesItem(el));
+  const pop = reactPicker(a, el, el.type === 'table' ? tableViewItem(el) : cardFilesItem(el));
   if (!e.isTrusted) pop.querySelector('button').focus(); // mit der Tastatur geöffnet
   setTimeout(() => a.remove(), 0);
 });

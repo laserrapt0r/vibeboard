@@ -160,6 +160,17 @@ eq('Bereich mit Leerzeichen', adj('=SUMME(A1 : A3)', 'deleteRows', 0), '=SUMME(A
 eq('Über den Rand hinaus', adj('=A999', 'insertRows', 0), '=#REF!');
 eq('Spaltenname zweistellig', F.refName(0, 27), 'AB1');
 
+// Zeilen umordnen: Zeile 2 bis 5, die erste ans Ende
+const order = [3, 0, 1, 2], turned = (f) => F.adjust(f, 'orderRows', 1, 1, order);
+eq('Ordnen: Bezug folgt seiner Zeile', turned('=A2*$B$3+A9'), '=A5*$B$2+A9');
+eq('Ordnen: Bereich in einer Zeile', turned('=SUMME(A2:C2)'), '=SUMME(A5:C5)');
+eq('Ordnen: alle Zeilen', turned('=SUMME(A2:A5)'), '=SUMME(A2:A5)');
+eq('Ordnen: mehr als alle', turned('=SUMME(A1:A9)'), '=SUMME(A1:A9)');
+eq('Ordnen: was beisammen bleibt', turned('=SUMME(A5:$B3)'), '=SUMME(A4:$B2)');
+eq('Ordnen: was sich verstreut, bleibt stehen', turned('=SUMME(A2:A3)'), '=SUMME(A2:A3)');
+eq('Ordnen: zerteilt', [F.torn('=SUMME(A2:A3)', 1, order), F.torn('=SUMME(A2:A5)+A3', 1, order), F.torn('A2:A3', 1, order)].join(), 'true,false,false');
+eq('Ordnen: Text bleibt', turned('=WENN(A2>1;"A2";B3)'), '=WENN(A5>1;"A2";B2)');
+
 // Zusammen mit der Tabellenstruktur auf Browser und Server
 {
   const t = { ...table([['Wert'], ['1'], ['2'], ['=SUMME(A2:A3)']]), rowH: [1, 1, 1, 1], colW: [1] };
@@ -169,6 +180,8 @@ eq('Spaltenname zweistellig', F.refName(0, 27), 'AB1');
   const b = TableOps.applyStruct(a, { action: 'deleteRows', at: 1, count: 1 });
   eq('Struktur: Löschen', b.cells[3][0], '=SUMME(A2:A3)');
   eq('Struktur: Ergebnis nach Löschen', F.compute(b).text(3, 0, 'de'), '2');
+  const c = TableOps.applyStruct({ ...table([['Was', 'Preis', 'Mal zwei'], ['b', '2', '=B2*2'], ['a', '1', '=B3*2'], ['', '=SUMME(B2:B3)', '']]), rowH: [1, 1, 1, 1], colW: [1, 1, 1] }, { action: 'orderRows', at: 1, order: [1, 0] });
+  eq('Struktur: Ordnen', JSON.stringify(c.cells.slice(1)), JSON.stringify([['a', '1', '=B2*2'], ['b', '2', '=B3*2'], ['', '=SUMME(B2:B3)', '']]));
 }
 
 // Zeile 0 gibt es nicht: im Bereich ebenso ungültig wie als einzelner Bezug

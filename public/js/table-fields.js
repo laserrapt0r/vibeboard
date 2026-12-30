@@ -161,6 +161,37 @@
     return null;
   }
 
+  // Wert zum Vergleichen: Zahl, Zeitwert oder Text, null = passt nicht zum Typ. calculated: Ergebnis einer Formel
+  function keyOf(def, value, calculated) {
+    if (NUMERIC.has(def.t)) return typeof value === 'number' ? value : calculated ? Formula().numberOf(value) : parseNumber(def, value);
+    return def.t === 'date' ? parseDate(value) : String(value).trim().toLowerCase();
+  }
+
+  /**
+   * Womit eine Zelle beim Ordnen zählt: { rank, v }. rank 0: passend (Zahl, Datum, Auswahl nach Reihenfolge der Optionen, Text), 1: passt nicht zum Typ,
+   * 2: leer. In Spalten ohne Typ kommen Zahlen vor Texten.
+   */
+  function sortKey(table, calc, r, c) {
+    const def = defAt(table, r, c), raw = String((table.cells && table.cells[r] && table.cells[r][c]) ?? ''), calculated = Formula().valid(raw);
+    const v = calculated ? calc.value(r, c) : raw;
+    if (v && typeof v === 'object') return { rank: 1, v: v.error };
+    if (v === null || (typeof v === 'string' && !v.trim())) return { rank: 2, v: '' };
+    const text = String(v).trim();
+    if (typeof v === 'number' && calculated && Formula().counts(raw)) return { rank: 0, v };
+    let key = text;
+    if (!def || def.t === 'text') key = Formula().numberOf(v);
+    else if (def.t === 'select') key = optionOf(def, v) ? def.opts.indexOf(optionOf(def, v)) : null;
+    else if (def.t !== 'person') key = keyOf(def, v, calculated);
+    return key === null ? { rank: 1, v: text } : { rank: 0, v: key };
+  }
+
+  /** Reihenfolge zweier solcher Werte. Unpassendes und Leeres steht auch absteigend hinten. collator: Intl.Collator der Sprache */
+  function compareKeys(a, b, collator, desc = false) {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    const n = typeof a.v === 'number' && typeof b.v === 'number' ? a.v - b.v : collator.compare(String(a.v), String(b.v));
+    return desc ? -n : n;
+  }
+
   /**
    * Anzeige einer Zelle; null, wenn für sie kein Typ gilt.
    * calc: Ergebnis von TableFormula.compute(table)
@@ -183,9 +214,8 @@
     }
     if (typeof value === 'string' && !value.trim()) return { text, tone: ruleColor(def, '', null) };
     const out = { text };
-    let key = String(value).trim().toLowerCase();
+    const key = keyOf(def, value, calculated);
     if (NUMERIC.has(def.t)) {
-      key = typeof value === 'number' ? value : calculated ? F.numberOf(value) : parseNumber(def, value);
       if (key === null) out.bad = true;
       else {
         out.text = showNumber(def, key, locale);
@@ -193,7 +223,6 @@
         if (def.t === 'progress') out.bar = Math.max(0, Math.min(1, key));
       }
     } else if (def.t === 'date') {
-      key = parseDate(value);
       if (key === null) out.bad = true;
       else out.text = format(locale, { dateStyle: 'short' }).format(key);
     } else if (def.t === 'select') {
@@ -207,7 +236,7 @@
 
   const api = {
     TYPES, NUMERIC, SHARE, CURRENCIES, COLORS, OPS, NO_VALUE, ORDER, MAX_OPTIONS, MAX_RULES, MAX_NAME, MAX_DECIMALS,
-    cleanDef, cleanDefs, patchDefs, defAt, parseDate, isoDate, parseNumber, optionOf, view, line,
+    cleanDef, cleanDefs, patchDefs, defAt, parseDate, isoDate, parseNumber, optionOf, view, sortKey, compareKeys, line,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableFields = api;

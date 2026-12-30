@@ -814,6 +814,34 @@ async function sending(Sync, posts, tick, assert) {
 
   await inOrder(fresh, good, posts, tick, assert);
 
+  // Aus einem Paket fiel etwas weg (hier ein inzwischen gelöschtes Element), und die Antwort bleibt aus: Der Umbau der Tabelle steht trotzdem fest und zählt im
+  // nächsten ganzen Stand nicht doppelt. Das Übrige klärt die Wiederholung: Was gelöscht war, kommt mit der eigenen Änderung zurück.
+  for (const undone of [[], ['e1']]) {
+    const table = { id: 't', type: 'table', x: 0, y: 0, w: 100, h: 90, rows: 2, cols: 1, cells: [['a'], ['b']] }, insert = { action: 'insertRows', at: 1, count: 1 };
+    s = fresh();
+    s.upsert(note('n', { x: 5 }), note('n'));
+    s.op({ op: 'tstruct', id: 't', ...insert, opId: 'e1', prev: table, sb: 5 });
+    s.op({ op: 'tpatch', id: 't', cells: [[2, 0, 'b!']], opId: 'e2', sb: 5 });
+    await tick();
+    const { packet } = posts[0].body, back = [];
+    s.on('structBack', ({ structs }) => back.push(...structs));
+    s.dispatch({ type: 'took', seq: 6, part: packet, tables: ['t'], undone });
+    const rows = () => s.resolved('t').el.cells.map((r) => r[0]).join('|');
+    assert.deepStrictEqual([rows(), s.openOps('t').length, s.openOps('n').length, back.map((x) => x.action)], undone.length ? ['a|b!', 0, 1, ['deleteRows']] : ['a||b!', 0, 1, []]);
+    s.incoming({ op: 'upsert', el: { ...table, rows: 3, cells: [['a'], ['neu'], ['b!']] } }, 7);
+    assert.strictEqual(rows(), 'a|neu|b!', 'nichts doppelt');
+    posts[0].answer(502, {});
+    await tick();
+    s.retry();
+    await tick();
+    assert.strictEqual(posts[1].body.packet, packet);
+    posts[1].answer(200, good(6, { known: true, gone: ['n'], ...(undone.length ? { undone } : {}) }));
+    await tick();
+    assert.deepStrictEqual([rows(), posts[2]?.body.ops.map((o) => [o.op, o.el?.x])], ['a|neu|b!', [['upsert', 5]]], 'das gelöschte Element kommt zurück');
+    s.sending = [];
+    clearTimeout(s.retryTimer);
+  }
+
   // Zu langsam angekommen (408): nichts ist verloren
   s = fresh();
   s.upsert(note('n1'));
