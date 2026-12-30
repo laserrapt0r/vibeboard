@@ -719,6 +719,13 @@ const SEEDS = {
     await c.query(`INSERT INTO anon_pending (board_id, element_id) VALUES ('a57', 'e')`);
     await c.query(`DELETE FROM boards WHERE id = 'a57'`);
     if ((await c.query('SELECT 1 FROM anon_pending')).rows.length) throw new Error('Vorgemerktes überlebt das Board');
+    await c.query(`INSERT INTO boards (id, name, owner_id, session) VALUES ('a58', 'a58', 1, '{}')`);
+  },
+  58: async (c) => {
+    // Von früher ist nichts als gespeichert bekannt: Wiederholtes führt der Server aus wie bisher
+    const { rows: [old] } = await c.query(`SELECT saves FROM boards WHERE id = 'a58'`);
+    if (JSON.stringify(old.saves) !== '[]') throw new Error(`Gespeicherte Stände nach Migration 58: ${JSON.stringify(old)}`);
+    await c.query(`DELETE FROM boards WHERE id = 'a58'`);
   },
 };
 

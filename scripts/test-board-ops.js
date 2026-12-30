@@ -731,7 +731,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       one.res.push = (m) => raw.one.push(m);
       two.res.push = (m) => raw.two.push(m);
       const r = send(b, { ...one, packet: 'paket-1' }, change('insertRows', 1, 1, b.opSeq, 'e1'));
-      assert.deepStrictEqual([raw.one.filter((m) => m.type === 'took'), raw.two.map((m) => m.type), JSON.stringify(raw.two).includes('paket-1')], [[{ type: 'took', seq: r.seq, packet: 'paket-1' }], ['ops'], false]);
+      assert.deepStrictEqual([raw.one.filter((m) => m.type === 'took'), raw.two.map((m) => m.type), JSON.stringify(raw.two).includes('paket-1')], [[{ type: 'took', seq: r.seq, packet: 'paket-1', stand: { epoch: b.epoch, seq: b.seq } }], ['ops'], false]);
       assert.deepStrictEqual([boards.tookOf(b, one.user.clientId), boards.tookOf(b, two.user.clientId)], [['paket-1'], []], 'auch in der Begrüßung nur das Eigene');
       for (let i = 0; i < 20; i++) send(b, { ...one, packet: `p${i}` }, { op: 'tpatch', id: 't', cells: [[0, 0, String(i)]], sb: b.opSeq, opId: `o${i}` });
       assert.strictEqual(boards.tookOf(b, one.user.clientId).length, 5);

@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.71.7] – 2026-12-30
+
+### Behoben
+- **Tabellen:** Startete der Server neu, während jemand eine Tabelle löschte und zurückholte oder Umbauten zurücknahm, landete ein Eintrag in seltenen Fällen in der falschen Zeile, oder eine neuere Änderung verschwand.
+
 ## [4.71.6] – 2026-12-30
 
 ### Behoben

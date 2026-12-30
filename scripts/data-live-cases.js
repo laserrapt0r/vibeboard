@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, rebuilt, assigned, reminded, formerOwners, linkedAccounts, laterAnonymous, ...require('./cleanup-cases')]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, savedStands, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, rebuilt, assigned, reminded, formerOwners, linkedAccounts, laterAnonymous, ...require('./cleanup-cases')]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -418,6 +418,26 @@ async function coldBoards({ check, make, db, ownBoard }) {
   const warm = verdict(await boards.load(id));
   boards.forget(id);
   check(cold === warm && cold.includes('false') && cold.includes('true'), `Nicht geladene Boards: anderes Urteil als geladen\n${cold}\n${warm}`);
+}
+
+/* ---- Bis wohin ein Board gespeichert ist, steht in der Datenbank und überdauert das Laden ---- */
+async function savedStands({ check, make, db, ownBoard }) {
+  const boards = require('../lib/boards'), p = await make('daten-stand'), { id } = await ownBoard(p, 'Stand', [box('n')]);
+  const save = async (n) => {
+    const b = await boards.load(id), stand = { epoch: b.epoch, seq: b.seq + n };
+    b.elements.set('n', { ...b.elements.get('n'), text: `Stand ${n}` });
+    b.dirty.add('n');
+    b.seq += n;
+    await boards.flushBoard(id);
+    boards.forget(id);
+    return stand;
+  };
+  const all = [await save(1), await save(2), await save(3)], b = await boards.load(id), more = { ...all[0], seq: all[0].seq + 1 };
+  check(all.every((x) => boards.holdsStand(b, x)) && !boards.holdsStand(b, more) && b.elements.get('n').text === 'Stand 3', `Gespeicherter Stand nach dem Laden: ${JSON.stringify([all, b.saves])}`);
+  for (let i = 0; i < 20; i++) await save(1);
+  const { rows: [row] } = await db.query('SELECT jsonb_array_length(saves) AS n FROM boards WHERE id = $1', [id]);
+  check(row.n === 20 && !boards.holdsStand(await boards.load(id), all[0]), `Gespeicherte Stände begrenzt: ${row.n}`);
+  boards.forget(id);
 }
 
 /* ---- Verlauf in Stapeln, Umfang einer Kopie, Dateien älterer Versionen ---- */
