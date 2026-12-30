@@ -7,11 +7,12 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ## [4.71.0] – 2026-12-30
 
 ### Hinzugefügt
-- **Tabellenzeilen ordnen:** Das Spaltenmenü ordnet die Zeilen auf- oder absteigend, „Zeilen ordnen …“ nach bis zu drei Spalten. Zahlen, Daten und Auswahlwerte ordnen sich nach ihrem Wert, Kopf- und Ergebniszeilen bleiben stehen. Wer gleichzeitig tippt, schreibt weiter in seiner Zeile, und Rückgängig lässt stehen, was andere inzwischen eingetragen haben.
-- **Tabellenansicht:** Jede Person kann eine Tabelle für sich filtern, gruppieren und ordnen, ohne dass sich auf dem Board etwas ändert. Das geht auch mit der Rolle „Ansehen“ und als Gast.
+- **Tabellenzeilen ordnen:** Das Spaltenmenü ordnet die Zeilen auf- oder absteigend, „Zeilen ordnen …“ nach bis zu drei Spalten. Zahlen und Auswahlwerte ordnen sich nach ihrem Wert, Daten in Spalten vom Typ „Datum“. Kopf- und Ergebniszeilen bleiben stehen. Wer gleichzeitig tippt, schreibt weiter in seiner Zeile, und Rückgängig lässt stehen, was andere inzwischen eingetragen haben.
+- **Tabellenansicht:** Jede Person kann eine Tabelle für sich filtern, gruppieren und ordnen, ohne dass sich auf dem Board etwas ändert. Das geht auch mit der Rolle „Ansehen“ und als Gast, dort per Doppelklick auf die Tabelle oder im Kontextmenü.
 
 ### Behoben
 - **Tabellen:** Lehnte der Server das Einfügen oder Löschen von Zeilen und Spalten ab oder übernahm er nur einen Teil einer Übertragung, konnten Eingaben in seltenen Fällen in einer falschen Zeile landen. Dasselbe galt, wenn jemand eine Tabelle löschte, die eine andere Person gerade zurückholte.
+- **Tabellen:** Rückgängig verwirft keinen Zelltext mehr, der kurz vor dem Zurücknehmen einer Zeile oder Spalte getippt wurde und noch nicht gespeichert war. Nach einer Unterbrechung der Verbindung steht eben Getipptes auch neben eigenen, noch offenen Zeilen und Spalten in der richtigen Zeile.
 
 ## [4.68.0] – 2026-12-29
 

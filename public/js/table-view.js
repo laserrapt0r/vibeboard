@@ -11,6 +11,7 @@ const MAX_VALUES = 500, MAX_KEPT = 30;
 const PREF = `tableView.${app.boardId}`;
 const collator = new Intl.Collator(LOCALE, { numeric: true });
 const keyOf = (text) => text.trim().toLowerCase();
+const rowOf = (node) => Number(/^row:(\d+)$/.exec(node?.dataset.focus)?.[1] ?? NaN); // NaN: gibt es nicht (mehr)
 const visible = (id) => {
   const el = getEl(id);
   return el?.type === 'table' && !el.hidden ? el : null;
@@ -47,13 +48,13 @@ function kept(id, cols) {
 function open(id) {
   const start = visible(id);
   if (!start) return toast(T('Diese Tabelle ist für dich gerade nicht zu sehen.'));
-  const state = { ...kept(id, tableSize(start).cols), text: '', by: new Map(), folded: new Set(), col: 0, row: null };
+  const state = { ...kept(id, tableSize(start).cols), text: '', by: new Map(), folded: new Set(), col: 0, value: null, row: null };
   let seen = null, fields = false, shifted = false; // shifted: Spalten haben sich verschoben, auch die Auswahllisten zählen neu
   const body = h('div', { class: 'card-views table-view' }), tools = h('div', { class: 'row wrap card-tools' }), bar = h('div', { class: 'row wrap card-filter', role: 'group', 'aria-label': T('Filter') }), box = h('div', { class: 'table-view-scroll' });
   const count = h('span', { class: 'muted small', role: 'status' }), live = h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   const focus = (key) => {
     const el = body.querySelector(`[data-focus="${CSS.escape(key)}"]`);
-    el?.focus();
+    el?.focus({ preventScroll: true }); // Auch nach jeder fremden Eingabe: Die Rollposition gehört dem, der liest
     return !!el;
   };
   const filtering = () => !!state.text.trim() || state.by.size > 0;
@@ -71,7 +72,7 @@ function open(id) {
   // Zur Zelle auf dem Board
   const jump = (r, c = 0) => {
     const t = visible(id);
-    if (!t || r >= tableSize(t).rows) return;
+    if (!t || !(r < tableSize(t).rows)) return; // NaN: Die Zeile wurde eben gelöscht
     m.close();
     const { xs, ys } = tableLayout(t), [r0, c0, r1, c1] = rectOf(t, r, c);
     setSelection([id]);
@@ -87,7 +88,7 @@ function open(id) {
     return h('td', { class: (view?.right ? 'right' : '') + (view?.bad ? ' bad' : ''), title: view?.bad ? T('Passt nicht zum Typ der Spalte') : null, 'data-cell': `${r},${c}`, style: tone ? { background: tone[0], color: tone[1] } : null },
       chip ? h('span', { class: 'table-chip', style: { background: chip[0], color: chip[1] } }, text) : text);
   };
-  const rowNode = (x, first) => h('tr', {}, h('th', { scope: 'row' }, h('button', { type: 'button', class: 'table-row', 'data-focus': `row:${x.r}`, tabindex: x === first ? '0' : '-1', title: T('Auf dem Board zeigen'), 'aria-label': T`Zeile ${x.r + 1} auf dem Board zeigen`, onclick: () => jump(x.r) }, x.r + 1)),
+  const rowNode = (x, first) => h('tr', {}, h('th', { scope: 'row' }, h('button', { type: 'button', class: 'table-row', 'data-focus': `row:${x.r}`, tabindex: x === first ? '0' : '-1', title: T('Auf dem Board zeigen'), 'aria-label': T`Zeile ${x.r + 1} auf dem Board zeigen`, onclick: (e) => jump(rowOf(e.currentTarget)) }, x.r + 1)),
     x.cells.map((v, c) => cellNode(v, x.r, c)));
 
   const panel = () => {
@@ -150,16 +151,19 @@ function open(id) {
       if (!values.has(keyOf(text)) && values.size < MAX_VALUES) values.set(keyOf(text), text);
     }
     const label = (text) => text || T('Leer');
-    const value = h('select', { 'data-focus': 'value', 'aria-label': T('Wert') }, [...values].sort((a, b) => !a[0] - !b[0] || collator.compare(a[1], b[1])).map(([k, v]) => h('option', { value: k }, label(v).slice(0, 80))));
+    // Das Gewählte bleibt stehen, auch wenn inzwischen ein anderer Wert vorn steht oder keine Zeile es mehr enthält
+    if (state.value && !values.has(state.value[0])) values.set(...state.value);
+    const value = h('select', { 'data-focus': 'value', 'aria-label': T('Wert'), onchange: (e) => (state.value = [e.target.value, values.get(e.target.value)]) }, [...values].sort((a, b) => !a[0] - !b[0] || collator.compare(a[1], b[1])).map(([k, v]) => h('option', { value: k, selected: k === state.value?.[0] }, label(v).slice(0, 80))));
+    if (!state.value && values.size) state.value = [value.value, values.get(value.value)];
     const chips = [...state.by].flatMap(([c, keys]) => [...keys].map(([key, text]) => ({ c, key, name: `${columnTitle(t, c)}: ${label(text).slice(0, 80)}` })));
     bar.replaceChildren(input, h('form', { class: 'row', onsubmit: (e) => {
       e.preventDefault();
-      if (!values.has(value.value)) return;
+      if (!state.value) return;
       if (!state.by.has(state.col)) state.by.set(state.col, new Map());
-      state.by.get(state.col).set(value.value, values.get(value.value));
+      state.by.get(state.col).set(...state.value);
       render();
     } }, h('select', { 'data-focus': 'where', 'aria-label': T('Spalte'), onchange: (e) => {
-      state.col = Number(e.target.value);
+      Object.assign(state, { col: Number(e.target.value), value: null });
       render();
     } }, Array.from({ length: cols }, (_, c) => h('option', { value: c, selected: c === state.col }, columnTitle(t, c)))), value, h('button', { class: 'btn small', type: 'submit', 'data-focus': 'add' }, T('Filtern'))),
     ...chips.map((f, i) => h('button', { type: 'button', class: 'btn small card-chip', 'data-focus': `chip:${i}`, title: T('Filter entfernen'), 'aria-label': T`Filter entfernen: ${f.name}`, onclick: () => {
@@ -183,8 +187,10 @@ function open(id) {
     keep(id, state, cols);
     // Nach dem Neuaufbau bleibt der Fokus auf demselben Feld
     const ae = document.activeElement, key = ae && body.contains(ae) ? ae.dataset.focus || 'other' : null;
+    const place = key?.startsWith('row:') ? [...box.querySelectorAll('.table-row')].indexOf(ae) : -1;
     tools.replaceChildren(h('button', { type: 'button', class: 'btn small', 'data-focus': 'filter', 'aria-expanded': String(fields), onclick: () => {
       fields = !fields;
+      state.value = null;
       render();
       if (fields) input.focus();
     } }, T('Filter')), count, h('span', { class: 'spacer' }), h('label', { class: 'card-by small' }, T('Gruppieren nach'), h('select', { 'data-focus': 'group', onchange: (e) => {
@@ -196,8 +202,9 @@ function open(id) {
     if (fields) filterBar(t);
     panel();
     if (!key || focus(key)) return;
-    const row = key.startsWith('row:') && box.querySelector('.table-row[tabindex="0"]');
-    if (row) row.focus();
+    // Die Zeile ist fort: weiter an derselben Stelle
+    const left = place >= 0 ? [...box.querySelectorAll('.table-row')] : [];
+    if (left.length) left[Math.min(place, left.length - 1)].focus({ preventScroll: true });
     else focus('filter');
   };
 
@@ -213,26 +220,33 @@ function open(id) {
     if (!e.target.classList.contains('table-row')) return;
     box.querySelectorAll('.table-row[tabindex="0"]').forEach((x) => (x.tabIndex = -1));
     e.target.tabIndex = 0;
-    state.row = Number(e.target.dataset.focus.slice(4));
+    const r = rowOf(e.target);
+    state.row = Number.isNaN(r) ? null : r;
   });
   box.addEventListener('click', (e) => {
     const cell = e.target.closest('[data-cell]');
     if (cell && !String(getSelection())) jump(...cell.dataset.cell.split(',').map(Number)); // Markierter Text ist zum Kopieren da
   });
 
-  // Spalten und die Zeile mit dem Fokus wandern mit, wenn jemand umbaut
+  // Spalten und Zeilen wandern sofort mit, wenn jemand umbaut: Gezeichnet wird erst etwas später, und ein Klick davor muss trotzdem treffen
   const follow = (op) => {
     if (op.id !== id) return;
     const whole = op.action === 'deleteRows' && op.count >= TableOps.MAX_ROWS;
     const col = (c) => (c === null || whole ? null : (TableOps.mapCell(op, op.action.endsWith('Rows') ? -1 : 0, c)?.[1] ?? null));
     state.group = col(state.group);
     state.sort = col(state.sort);
-    state.col = col(state.col) ?? 0;
+    const at = col(state.col);
+    if (at === null) state.value = null;
+    state.col = at ?? 0;
     state.by = new Map([...state.by].map(([c, keys]) => [col(c), keys]).filter(([c]) => c !== null));
     const row = state.row !== null && TableOps.mapCell(op, state.row, 0);
-    const node = box.querySelector(`[data-focus="row:${state.row}"]`);
     state.row = row ? row[0] : null;
-    if (node && row) node.dataset.focus = `row:${row[0]}`;
+    for (const node of box.querySelectorAll('.table-row')) node.dataset.focus = `row:${TableOps.mapCell(op, rowOf(node), -1)?.[0] ?? 'gone'}`;
+    for (const node of box.querySelectorAll('[data-cell]')) {
+      const to = TableOps.mapCell(op, ...node.dataset.cell.split(',').map(Number));
+      if (to) node.dataset.cell = to.join();
+      else node.removeAttribute('data-cell');
+    }
     seen = null;
     shifted ||= !op.action.endsWith('Rows');
     setTimeout(watch); // Der neue Stand der Tabelle folgt erst

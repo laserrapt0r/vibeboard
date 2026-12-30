@@ -7452,6 +7452,7 @@
 "Aufsteigend": "Croissant",
 "Absteigend": "Décroissant",
 "Ordnet die Zeilen einmal, für alle auf dem Board. Kopfzeile, Ergebniszeilen und leere Zeilen am Ende bleiben stehen, leere Zellen kommen zuletzt.": "Trie les lignes une seule fois, pour tout le monde sur le tableau. La ligne d’en-tête et les lignes de résultats ou vides à la fin restent en place ; les cellules vides viennent en dernier.",
+"Daten ordnen sich nur in Spalten vom Typ „Datum“ nach ihrem Wert, sonst wie Text.": "Les dates ne sont triées selon leur valeur que dans les colonnes de type « Date » ; ailleurs, elles le sont comme du texte.",
 "Diese Tabelle ist für dich gerade nicht zu sehen.": "Tu ne peux pas voir ce tableau de données pour le moment.",
 "Reihenfolge wie auf dem Board": "Même ordre que sur le tableau",
 "Absteigend geordnet nach „{0}“": "Trié par « {0} », ordre décroissant",

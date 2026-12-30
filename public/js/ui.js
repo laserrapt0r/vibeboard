@@ -725,7 +725,7 @@ function formatItems(sel, one, only, anchor) {
 }
 
 // Ändert nichts am Board: auch für Gesperrtes und für alle, die nur ansehen dürfen (table-view.js)
-const tableViewItem = (one) => ({ label: T('Tabellenansicht …'), icon: 'filter', onClick: () => app.emit('openTableView', one.id) });
+export const tableViewItem = (one) => ({ label: T('Tabellenansicht …'), icon: 'filter', onClick: () => app.emit('openTableView', one.id) });
 const watchedTable = (sel) => (app.viewOnly && sel.length === 1 && sel[0].type === 'table' && !sel[0].hidden ? sel[0] : null);
 
 function tableItems(one, anchor) {
@@ -3404,7 +3404,7 @@ stage.addEventListener('contextmenu', (e) => {
   // Griffe gehören zum Gewählten
   const grip = !g && e.target.closest?.('[data-handle], [data-qc]');
   const el = g ? getEl(g.dataset.id) : grip ? selectedEls()[0] : null;
-  // Betrachter: nur Reaktionen auf Elemente
+  // Betrachter: Reaktionen auf Elemente, bei Tabellen dazu die Ansicht
   if (app.viewOnly) {
     if (el && !el.hidden) app.emit('reactMenu', el, e);
     return;

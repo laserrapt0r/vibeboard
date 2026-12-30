@@ -280,6 +280,7 @@ export function openRowOrder(id, c = 0) {
     m.close();
     tableOrder(id, by);
   } }, box, h('p', { class: 'muted small' }, T('Ordnet die Zeilen einmal, für alle auf dem Board. Kopfzeile, Ergebniszeilen und leere Zeilen am Ende bleiben stehen, leere Zellen kommen zuletzt.')),
+  h('p', { class: 'muted small' }, T('Daten ordnen sich nur in Spalten vom Typ „Datum“ nach ihrem Wert, sonst wie Text.')),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Ordnen'))));
   const follow = (op) => {
     if (op.id !== id || !op.action.endsWith('Cols')) return;

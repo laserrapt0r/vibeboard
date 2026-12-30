@@ -1064,19 +1064,18 @@ function tableUndoPatch(target, other, cur, stuck = false) {
 }
 
 /* Zeilen und Spalten, die andere einfügen oder löschen, verschieben auch die Zellen in den eigenen Schritten: Beide Stände jedes Schrittes gehen mit,
-   vom heutigen Stand aus rückwärts. Hinter einem eigenen Umbau gilt eine andere Zählung, dort ist Schluss: Solche Schritte lassen die Zellen in Ruhe. */
+   vom heutigen Stand aus rückwärts. op ist der Umbau, wie er hier lautet (structBeside): Eigene, die noch unterwegs sind, zählen darin schon mit.
+   Hinter einem eigenen Umbau gilt eine andere Zählung, dort ist Schluss: Solche Schritte lassen die Zellen in Ruhe. */
 // So viele Zellen rechnet der Browser je Umbau höchstens um, sonst stünde er spürbar
 const FOLLOW_CELLS = 2e6;
 const otherSize = (a, b) => a.rows !== b.rows || a.cols !== b.cols;
 const holdTable = (step, id) => (step.stuck = step.stuck || new Set()).add(id);
 
 // until: nur, was nach diesem eigenen Schritt kam
-function followSteps(op, overtaken = false, until = null) {
+function followSteps(op, until = null) {
   let work = 0;
-  // Steckt noch ein eigener Umbau in der Leitung, zählt der Server anders als dieser Browser
-  const lost = overtaken || app.sync.pendingOps().some((o) => o.op === 'tstruct' && o.id === op.id);
   for (const stack of [undoStack, redoStack]) {
-    let held = lost, x = op;
+    let held = false, x = op;
     // Dem heutigen Stand näher ist beim Zurücknehmen der spätere, beim Wiederholen der frühere
     const sides = stack === undoStack ? ['after', 'before'] : ['before', 'after'];
     for (let i = stack.length - 1; i >= 0 && stack[i] !== until; i--) {
@@ -1105,14 +1104,6 @@ function passOrder(order, op, back) {
   return { order: back ? turn(own) : own, op: { op: 'tstruct', id: op.id, size: op.size, ...TableOps.asOne(other) } };
 }
 
-// Niemand weiß mehr, wo welche Zeile steht: Eine eigene Umordnung und alles davor lässt sich nicht mehr zurücknehmen
-function holdOrders(id) {
-  for (const stack of [undoStack, redoStack]) {
-    const last = stack.findLastIndex((s) => s.orders?.has(id));
-    for (const step of stack.slice(0, last + 1)) if (step.before.get(id) && step.after.get(id)) holdTable(step, id);
-  }
-}
-
 function dropFrom(step, id) {
   for (const m of [step.before, step.after, step.orders]) m?.delete(id);
   if (!step.before.size) undoStack.splice(undoStack.indexOf(step), 1);
@@ -1122,8 +1113,9 @@ function dropFrom(step, id) {
 // Der Server hat eine eigene Umordnung abgelehnt: Ihr Schritt entfällt, was danach kam, zählt ohne sie
 function dropOrder(id, structs, opIds) {
   const mine = undoStack.filter((s) => opIds.includes(s.orders?.get(id)?.opId));
-  if (!mine.length && !structs.some((st) => st.action === 'orderRows')) return;
-  if (mine.length === 1 && opIds.length === 1 && structs.length === 1) followSteps({ op: 'tstruct', id, ...structs[0] }, false, mine[0]);
+  // Zeilen und Spalten: Fehlt nur der letzte Umbau, erkennt ihn dropUndone am Stand. Mehrere können sich in der Größe aufheben.
+  if (!mine.length && opIds.length === 1 && !structs.some((st) => st.action === 'orderRows')) return;
+  if (mine.length === 1 && opIds.length === 1 && structs.length === 1) followSteps({ op: 'tstruct', id, ...structs[0] }, mine[0]);
   else holdSteps(id);
   mine.forEach((s) => dropFrom(s, id));
 }
@@ -1289,8 +1281,9 @@ function applySnapshot(map, opposite, step = null, rest = []) {
         if (next.text !== el.text) next = autoHeight(next);
         // Hing die Linie vorher an etwas, das es nicht mehr gibt, bleibt sie, wo sie ist: Sonst wäre sie unsichtbar
         if (line([id, next])) for (const end of ['from', 'to']) if (!attached(next[end])) next[end] = cur[end];
-        if (!tableWhole(cur, next, step?.structs?.get(id))) setWithText(next);
-        if (next.type === 'table') app.sync.texts.forgetClosed(id); // Zeilen oder Spalten: Die ganze Tabelle geht hinaus
+        if (tableWhole(cur, next, step?.structs?.get(id))) continue;
+        setWithText(next);
+        if (next.type === 'table') app.sync.texts.forgetClosed(id); // Die ganze Tabelle geht hinaus
         continue;
       }
       // Das Privat-Kennzeichen bestimmt der Server
@@ -1396,11 +1389,12 @@ function absorbForeign(prev, next) {
   }
 }
 
+// bare: Zwischenstand beim Wiederverbinden. Eigene Eingaben zählen ihre Zellen schon nach dem letzten offenen Umbau, hier träfen sie falsche Zeilen
 export function applyRemoteOp(op) {
   if (op.op === 'upsert') {
-    const typed = app.sync?.texts?.leave(op.el);
+    const texts = op.bare ? null : app.sync?.texts, typed = texts?.leave(op.el);
     // Eigene Eingaben, die noch unterwegs sind, gehören zum angezeigten Text
-    op = { ...op, el: app.sync?.texts ? app.sync.texts.overlay(op.el) : op.el };
+    op = { ...op, el: texts ? texts.overlay(op.el) : op.el };
     if (op.el.type === 'code') op = { ...op, el: autoHeight(op.el) };
     const prev = app.els.get(op.el.id);
     absorbForeign(prev, op.el);
@@ -1589,7 +1583,11 @@ export function tablePatch(t, p) {
 function tableWhole(cur, next, at = null) {
   if (next.type !== 'table' || cur.type !== 'table' || !otherSize(cur, next)) return false;
   const steps = TableOps.asSteps(cur, next, at), mid = steps && tableStruct(cur, steps.struct);
-  if (mid && steps.patch) tablePatch(mid, steps.patch);
+  if (mid && steps.patch) {
+    tablePatch(mid, steps.patch);
+    // Nur diese Zellen gehen im Ganzen hinaus. Was sonst eben getippt wurde, wartet noch auf den Versand und zieht mit um.
+    app.sync.texts.forgetClosed(cur.id, (t) => t.cell && steps.patch.cells.some(([r, c]) => r === t.cell[0] && c === t.cell[1]));
+  }
   return !!mid;
 }
 
@@ -1629,31 +1627,32 @@ export function tableOrder(id, by) {
 }
 
 // Änderung einer anderen Person (bzw. Bestätigung der eigenen) anwenden
-// overtaken: Die Bestätigung eines eigenen, späteren Umbaus kam vor dieser Änderung an
-export function applyRemoteTableOp(op, own = false, overtaken = false) {
+export function applyRemoteTableOp(op, bare = false) {
   const t = getEl(op.id);
   if (!t || t.type !== 'table') return;
   if (op.op === 'tstruct') {
     const n = TableOps.applyStruct(t, op);
     if (!n) return;
-    if (!own) followSteps(op, overtaken);
-    applyRemoteOp({ op: 'upsert', el: n, followed: true });
-  } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op) });
+    applyRemoteOp({ op: 'upsert', el: n, followed: true, bare });
+  } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op), bare });
 }
 
 /** Ganzer Stand einer Tabelle, zu dem der Server die Umbauten nennt (Zeile eingefügt und gleich beschrieben). next: was anzuzeigen ist */
-export function applyRemoteStructs(op, next, overtaken) {
+export function applyRemoteStructs(op, next) {
   let n = getEl(op.el.id);
   if (n?.type === 'table') for (const st of op.structs) n = n && TableOps.applyStruct(n, st);
   const known = n?.type === 'table' && next.op === 'upsert' && !otherSize(n, next.el);
-  if (known) for (const st of op.structs) followSteps({ op: 'tstruct', id: op.el.id, ...st }, overtaken);
   applyRemoteOp(known ? { ...next, followed: true } : next);
 }
 
-/** Bearbeitete Zelle, Zellauswahl und Cursor wandern mit einer Strukturänderung mit. Eigens, weil der Stand selbst schon da
+/** Bearbeitete Zelle, Zellauswahl, Cursor und die Schritte im Verlauf wandern mit einer Strukturänderung mit. Eigens, weil der Stand selbst schon da
  *  sein kann: Die Antwort auf eine eigene Änderung überholt den Live-Stream manchmal. */
 export function followStruct(op, seq) {
-  for (const st of app.sync.structBeside(op, seq)) followOne({ op: 'tstruct', id: op.id, ...st });
+  for (const st of app.sync.structBeside(op, seq)) {
+    const here = { op: 'tstruct', id: op.id, ...st };
+    followSteps(here); // als Ganzes ersetzt: Es passt zu keinem Schritt, und alle bleiben stehen
+    followOne(here);
+  }
 }
 
 /** Der Server hat einen eigenen Umbau nicht übernommen: Was mit ihm umgezogen ist, zieht zurück */
@@ -1665,7 +1664,6 @@ export function followBack(id, structs, opIds = []) {
 function followOne(op) {
   app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c), true);
   app.emit('tablemoved', op);
-  if (op.action === 'deleteRows' && op.count >= TableOps.MAX_ROWS) holdOrders(op.id); // als Ganzes ersetzt
   const ed = app.editing;
   if (ed && ed.id === op.id && ed.cell) {
     const m = TableOps.mapCell(op, ed.cell[0], ed.cell[1]);
@@ -5718,6 +5716,10 @@ stage.addEventListener('dblclick', (e) => {
   if (fh && fh.el.type === 'synced' && !stage.classList.contains('voting')) return app.emit('openSynced', fh.el.id);
   if (fh && fh.el.type === 'link' && !fh.el.hidden) return e.target.closest?.('.embed-btn') ? undefined : app.emit('openLinkCard', fh.el.id);
   if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold], .flip-btn, [data-scale]')) return;
+  // Beim Ansehen entsteht keine Auswahl: Der Doppelklick führt zur Tabellenansicht. Links und Reaktionen gelten schon je Klick.
+  if (app.viewOnly && fh?.el.type === 'table' && !fh.el.hidden && ['select', 'hand'].includes(app.tool)) {
+    return e.target.closest?.('[data-href], .link-badge, .reaction-chip') ? undefined : app.emit('openTableView', fh.el.id);
+  }
   if (app.notesOpen && fh && !ownNote(fh.el) && !(fh.el.type === 'frame' && !fh.frameTitle)) {
     if (fh.el.type !== 'comment') explainReadOnly();
     return;

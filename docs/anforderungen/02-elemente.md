@@ -711,16 +711,16 @@
 - **Beschreibung:** Zeilen einer Tabelle lassen sich für alle ordnen. Wer nur etwas nachsehen will, filtert, gruppiert und ordnet für sich allein, ohne das Board zu ändern.
 - **Akzeptanzkriterien:**
   - **Für alle ordnen:** Das Spaltenmenü ordnet auf- oder absteigend, „Zeilen ordnen …“ nach bis zu drei Spalten. Das wirkt einmal, später Eingetragenes rückt nicht von selbst nach.
-  - Zahlen und Daten ordnen sich nach ihrem Wert, Auswahlwerte in der Reihenfolge ihrer Liste, Text nach den Regeln der eingestellten Sprache. Was nicht zum Typ passt, steht danach, Leeres immer zuletzt. Bei Gleichstand bleibt die Reihenfolge.
+  - Zahlen ordnen sich nach ihrem Wert, Daten nur in Spalten vom Typ „Datum“, sonst wie Text. Darauf weist der Dialog hin. Auswahlwerte ordnen sich in der Reihenfolge ihrer Liste, Text nach den Regeln der eingestellten Sprache. Was nicht zum Typ passt, steht danach, Leeres immer zuletzt. Bei Gleichstand bleibt die Reihenfolge.
   - Kopfzeile sowie leere Zeilen und Ergebniszeilen am Ende bleiben stehen. Formate, Zeilenhöhen und Bezüge in Formeln wandern mit ihrer Zeile.
   - Abgelehnt wird es mit Hinweis, wenn dabei über mehrere Zeilen verbundene Zellen zerrissen oder eine Formel danach mit anderen Zeilen rechnen würde. Steht schon alles in dieser Reihenfolge, wird nichts gesendet.
   - **Zusammenarbeit:** Schreibt jemand gleichzeitig in eine Zelle, bleibt die Eingabe bei ihrer Zeile, auch mit offenem Editor. Ordnen zwei Personen dieselben Zeilen, gilt, was später beim Server eintrifft. Seiten, die vor dem Update geöffnet wurden, erhalten den ganzen Stand; was sie davor begonnen haben, nimmt der Server mit Hinweis nicht an.
   - Rückgängig und Wiederholen stellen nur die Reihenfolge um, was andere inzwischen geschrieben oder eingefügt haben, bleibt. Hat jemand dieselben Zeilen danach anders geordnet, bleibt es dabei, mit Hinweis.
   - Liegen mehrere gewählte Zeilen danach nicht mehr beisammen, bleibt nur die aktive Zelle gewählt.
   - Der Server prüft Rolle und Sperren wie bei anderen Änderungen und nimmt nur vollständige Umordnungen von höchstens 200 Zeilen an.
-  - **Tabellenansicht:** „Tabellenansicht …“ zeigt eine Tabelle in einem Dialog. Sie steht allen offen, die die Tabelle sehen, auch mit der Rolle „Ansehen“, als Gast und bei gesperrten Tabellen.
+  - **Tabellenansicht:** „Tabellenansicht …“ zeigt eine Tabelle in einem Dialog. Sie steht allen offen, die die Tabelle sehen, auch mit der Rolle „Ansehen“, als Gast und bei gesperrten Tabellen. Wer nicht bearbeiten darf, öffnet sie per Doppelklick auf die Tabelle oder im Kontextmenü unter den Reaktionen.
   - Die Knöpfe in den Spaltenköpfen ordnen auf-, absteigend und wieder wie auf dem Board. Gruppen lassen sich zuklappen und nennen ihre Anzahl. Gefiltert wird nach Text und nach Werten einzelner Spalten, die Zahl der Treffer steht dabei. Mit Filter entfallen Ergebniszeilen, sie gälten für alle Zeilen.
   - Die Ansicht ändert nichts am Board, für andere oder in Exporten. Ordnung und Gruppierung merkt sich der Browser bis zum Abmelden, Filter nicht, weil sie Namen enthalten können.
   - Sie zeigt nur, was der Browser ohnehin hat. Für verborgene Tabellen öffnet sie nicht. Wird die Tabelle gelöscht oder verborgen, schließt sie sich mit Hinweis.
-  - Änderungen anderer erscheinen sofort. Fügt jemand Spalten ein, bleiben Ordnung, Gruppierung und Filter bei ihrer Spalte.
+  - Änderungen anderer erscheinen sofort, Rollposition und ein gewählter Filterwert bleiben dabei stehen. Baut jemand die Tabelle um, bleiben Ordnung, Gruppierung und Filter bei ihrer Spalte, und ein Klick trifft weiter die gezeigte Zeile.
   - Alles geht mit der Tastatur: Pfeiltasten wandern durch die Zeilen, die Eingabetaste springt zur Zeile auf dem Board. Bildschirmleser erfahren die Ordnung am Spaltenkopf und nach jedem Ordnen eine Ansage.

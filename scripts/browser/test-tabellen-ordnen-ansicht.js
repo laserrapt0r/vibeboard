@@ -47,13 +47,59 @@ const menu = async (p, ...labels) => {
   await p.evaluate(() => document.querySelector('#ctxbar [data-more]').click());
   await pick(p, ...labels);
 };
-// Über die Tastatur: Nach einem Sprung bewegt sich die Leiste noch
-const openView = async (p) => {
-  await select(p);
-  await p.waitForSelector('#ctxbar button[title="Tabellenansicht …"]', { visible: true });
-  await p.focus('#ctxbar button[title="Tabellenansicht …"]');
-  await p.keyboard.press('Enter');
-  await p.waitForSelector('.table-view-grid');
+// Mitte einer Zelle am Bildschirm. Nach einem Sprung bewegt sich das Board noch: warten, bis es steht.
+const spot = async (p, r, c) => {
+  const at = () => core(p, (k, r, c) => {
+    const t = k.getEl('t'), s = document.getElementById('stage').getBoundingClientRect();
+    const q = k.toScreen(t.x + ((c + 0.5) * t.w) / t.cols, t.y + ((r + 0.5) * t.h) / t.rows);
+    return { x: Math.round(s.left + q.x), y: Math.round(s.top + q.y) };
+  }, r, c);
+  for (let last = null, i = 0; i < 50; i++) {
+    const now = await at();
+    if (JSON.stringify(now) === JSON.stringify(last)) return now;
+    last = now;
+    await wait(150);
+  }
+  throw new Error('Das Board kommt nicht zur Ruhe');
+};
+// Wie jemand mit der Maus: Beim Ansehen entsteht keine Auswahl
+const openView = async (p, r = 2, c = 1) => {
+  const at = await spot(p, r, c);
+  await p.mouse.click(at.x, at.y, { count: 2 });
+  await p.waitForSelector('.table-view-grid', { timeout: 8000 });
+};
+const rightClick = async (p, r = 2, c = 1) => {
+  const at = await spot(p, r, c);
+  await p.mouse.click(at.x, at.y, { button: 'right' });
+  await p.waitForSelector('.popover .react-row', { timeout: 8000 });
+};
+/** Was wer nur ansehen darf mit der Maus erreicht: Doppelklick, Kontextmenü, Reagieren, Verschieben */
+const byMouse = async (p, name, A) => {
+  await openView(p);
+  ok(!(await core(p, (c) => c.app.sel.size)), `${name}: Doppelklick öffnet die Ansicht, ohne Auswahl`);
+  await p.keyboard.press('Escape');
+  await until(p, `${name}: Esc schließt`, false, () => !!document.querySelector('.table-view'));
+  await rightClick(p);
+  await pointAt(p, '.popover .menu-item');
+  await until(p, `${name}: Eintrag im Kontextmenü`, true, () => !!document.querySelector('.table-view-grid') && !document.querySelector('.popover'));
+  await p.keyboard.press('Escape');
+  await until(p, `${name}: wieder zu`, false, () => !!document.querySelector('.table-view'));
+  const count = (c) => Object.keys(c.getEl('t').reactions?.['👍'] || {}).length, before = await core(A, count);
+  await rightClick(p);
+  await pointAt(p, '.popover .react-row button[title$="👍"]');
+  await until(A, `${name}: Reagieren geht weiter`, before + 1, count);
+  ok(!(await p.$('.table-view')), `${name}: und öffnet nichts`);
+  const at = await spot(p, 2, 1), x0 = await core(p, (c) => c.app.view.x);
+  await p.mouse.move(at.x, at.y);
+  await p.mouse.down();
+  await p.mouse.move(at.x + 60, at.y + 30, { steps: 5 });
+  await p.mouse.up();
+  await until(p, `${name}: Ziehen auf der Tabelle verschiebt die Fläche`, true, (c, x0) => c.app.view.x !== x0 && !document.querySelector('.table-view'), x0);
+};
+// Echter Klick auf ein Element der Oberfläche
+const pointAt = async (p, sel) => {
+  const q = await p.$eval(sel, (x) => { const r = x.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await p.mouse.click(q.x, q.y);
 };
 const open = async (p, id, query = '') => {
   await p.goto(`${BASE}/board/${id}${query}`, { waitUntil: 'load' });
@@ -138,13 +184,9 @@ const open = async (p, id, query = '') => {
     await core(A, (c) => c.undo());
     await until(C, 'Verbindung wieder fort', false, (c) => !!c.getEl('t').styles?.[1]?.[3]?.rs);
 
-    // Ansicht als Betrachter, ganz mit der Tastatur
-    await select(C);
-    await C.waitForSelector('#ctxbar button[title="Tabellenansicht …"]', { visible: true });
-    ok((await C.$$('#ctxbar button')).length === 1, 'Betrachter haben nur die Ansicht in der Leiste');
-    await C.focus('#ctxbar button');
-    await C.keyboard.press('Enter');
-    await C.waitForSelector('.table-view-grid');
+    // Ansicht als Betrachter: Öffnen mit der Maus, darin alles mit der Tastatur
+    await byMouse(C, 'Cleo', A);
+    await openView(C);
     ok((await core(C, focused)) === 'col:0' && (await core(C, sorts)) === 'none,none,none,none', 'der Fokus steht auf der ersten Spalte', [await core(C, focused), await core(C, sorts)]);
     ok((await core(C, view)) === 'Strom Gas Miete Brot' && (await core(C, status)) === '4 Zeilen', 'zeigt die Zeilen, die Summe steht im Fuß', [await core(C, view), await core(C, status)]);
     ok(/1\.055,00/.test(await core(C, () => document.querySelector('.table-view-grid tfoot')?.textContent)), 'mit ihrem Ergebnis');
@@ -195,14 +237,30 @@ const open = async (p, id, query = '') => {
     await C.keyboard.press('Enter');
     await until(C, 'Eingabe führt zur Zeile auf dem Board', [false, 3, 'stage'], (c) => [!!document.querySelector('.table-view'), c.app.cellSel?.r0, document.activeElement.id]);
 
+    // Der Sprung hat eine Zelle gewählt: Jetzt steht die Ansicht auch in der Leiste
+    await C.waitForSelector('#ctxbar button[title="Tabellenansicht …"]', { visible: true });
+    ok((await C.$$('#ctxbar button')).length === 1, 'Betrachter haben nur die Ansicht in der Leiste');
+    await C.focus('#ctxbar button');
+    await C.keyboard.press('Enter');
+    await until(C, 'und öffnet sich von dort', true, () => !!document.querySelector('.table-view-grid'));
+    await C.keyboard.press('Escape');
+
     // Verborgenes öffnet nicht, und wird die Tabelle gelöscht, schließt die Ansicht
     await core(C, (c) => {
       const t = c.getEl('t');
       c.app.els.set('t', { ...t, hidden: true });
       c.app.emit('openTableView', 't');
-      c.app.els.set('t', t);
     });
     ok(!(await C.$('.table-view')) && /nicht zu sehen/.test(await core(C, toast)), 'verborgene Tabelle öffnet nicht', await core(C, toast));
+    const veiled = await spot(C, 2, 1);
+    await C.mouse.click(veiled.x, veiled.y, { count: 2 });
+    await C.mouse.click(veiled.x, veiled.y, { button: 'right' });
+    await wait(400);
+    ok((await core(C, (c) => c.getEl('t').hidden)) && !(await C.$('.table-view, .popover')), 'auch nicht per Doppelklick oder Rechtsklick');
+    await core(C, (c) => {
+      const { hidden, ...t } = c.getEl('t');
+      c.app.els.set('t', t);
+    });
     await openView(C);
     await C.waitForSelector('.table-view-grid');
     if (!query) {
@@ -230,11 +288,81 @@ const open = async (p, id, query = '') => {
     await G.goto(BASE + '/login', { waitUntil: 'networkidle0' });
     ok((await api(G, 'POST', '/api/guest/join', { token, name: 'Gerd', consent: true })).status === 200, 'Gast beigetreten');
     await open(G, id, query);
+    await byMouse(G, 'Gast', A);
     await openView(G);
     await until(G, 'auch Gäste haben die Ansicht', 'Strom Gas Miete Brot', view);
     await core(A, (c) => c.deleteEls(['t']));
     for (const [p, n] of [[C, 'Cleo'], [G, 'Gast']]) await until(p, `${n}: gelöscht, die Ansicht schließt mit Hinweis`, [false, true], () => [!!document.querySelector('.table-view'), /Ansicht wurde geschlossen/.test(document.getElementById('toast')?.textContent)]);
   }
+
+  console.log('=== Lange Tabelle: Rollen, Filterwert und Klicks, während andere schreiben');
+  const long = [['Name', 'Art'], ...Array.from({ length: 60 }, (_, i) => ['N' + (i + 1), 'w' + (1 + (i % 9))])];
+  const id = (await api(A, 'POST', '/api/boards', { name: 'Lang', elements: [{ id: 't', type: 'table', x: 0, y: 0, w: 400, h: 1830, z: 1, rows: 61, cols: 2, cells: long }] })).body.id;
+  await api(A, 'POST', `/api/boards/${id}/members`, { email: 'cleo@example.org', role: 'commenter' });
+  for (const p of [A, C]) await open(p, id);
+  const patch = (...cells) => core(A, (c, cells) => c.act(() => c.tablePatch(c.getEl('t'), { cells })), cells);
+  const shows = (text) => until(C, `„${text}“ ist angekommen`, true, (c, text) => [...document.querySelectorAll('.table-view-grid td')].some((x) => x.textContent === text), text);
+
+  // Zwei Tipps mit dem Finger, hier mit „Kommentieren“
+  const cdp = await C.createCDPSession(), tip = await spot(C, 30, 0);
+  for (let i = 0; i < 2; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [tip] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await wait(60);
+  }
+  await until(C, 'zweimal tippen öffnet die Ansicht', true, () => !!document.querySelector('.table-view-grid'));
+
+  await C.focus('[data-focus="row:3"]');
+  await C.$eval('.table-view-scroll', (x) => (x.scrollTop = 700));
+  const top = await C.$eval('.table-view-scroll', (x) => x.scrollTop);
+  await patch([40, 0, 'Neu40']);
+  await shows('Neu40');
+  const after = await core(C, () => [document.querySelector('.table-view-scroll').scrollTop, document.activeElement.dataset.focus]);
+  ok(top > 500 && JSON.stringify(after) === JSON.stringify([top, 'row:3']), 'die Rollposition bleibt, der Fokus auch', [top, after]);
+
+  // Ein Klick zwischen dem Umbau und dem Zeichnen: im selben Zug, in dem der Umbau ankommt
+  const during = (label, cell) => core(C, (c, label, cell) => {
+    const row = [...document.querySelectorAll('.table-view-grid tbody tr')].find((x) => x.querySelector('td').textContent === label);
+    const once = () => {
+      c.app.off('tablemoved', once);
+      Promise.resolve().then(() => (cell ? row.querySelector('td') : row.querySelector('button')).click());
+      window.clicked = true;
+    };
+    window.clicked = false;
+    c.app.on('tablemoved', once);
+  }, label, cell);
+  const landed = (c) => [window.clicked, !!document.querySelector('.table-view'), c.app.cellSel ? c.getEl('t').cells[c.app.cellSel.r0][0] : null];
+  for (const cell of [false, true]) {
+    if (!(await C.$('.table-view'))) await openView(C, 22, 0); // steht nach dem Sprung in der Mitte
+    await core(C, (c) => (c.app.cellSel = null));
+    await during('N20', cell);
+    await core(A, (c) => c.act(() => c.tableStruct(c.getEl('t'), { action: 'insertRows', at: 2, count: 2 })));
+    await until(C, `Klick auf ${cell ? 'eine Zelle' : 'eine Zeilennummer'} trifft trotz eingefügter Zeilen`, [true, false, 'N20'], landed);
+  }
+  await openView(C, 22, 0);
+  await core(C, (c) => (c.app.cellSel = null));
+  for (const cell of [false, true]) {
+    const name = cell ? 'N31' : 'N30';
+    await during(name, cell);
+    await core(A, (c, name) => c.act(() => c.tableStruct(c.getEl('t'), { action: 'deleteRows', at: c.getEl('t').cells.findIndex((x) => x[0] === name), count: 1 })), name);
+    await until(C, `Klick auf die eben gelöschte Zeile ${name} wählt nichts`, [true, true, null], landed);
+    await until(C, 'und sie verschwindet', false, (c, name) => [...document.querySelectorAll('.table-view-grid td')].some((x) => x.textContent === name), name);
+  }
+
+  // Der gewählte Filterwert gehört der Person, auch wenn der Fokus schon auf „Filtern“ steht
+  await C.click('[data-focus=filter]');
+  await C.select('[data-focus=where]', '1');
+  await C.select('[data-focus=value]', 'w7');
+  await C.focus('[data-focus=add]');
+  const rowsOf = (c, art) => c.getEl('t').cells.flatMap((x, r) => (x[1] === art ? [r] : []));
+  await patch([(await core(A, rowsOf, 'w1'))[0], 1, 'a-neu']);
+  await shows('a-neu');
+  ok((await C.$eval('[data-focus=value]', (x) => x.value)) === 'w7' && (await core(C, focused)) === 'add', 'ein neuer Wert verstellt die Wahl nicht', await C.$eval('[data-focus=value]', (x) => x.value));
+  await patch(...(await core(A, rowsOf, 'w7')).map((r) => [r, 1, 'fort']));
+  await shows('fort');
+  ok((await C.$eval('[data-focus=value]', (x) => x.value)) === 'w7', 'auch nicht, wenn keine Zeile ihn mehr hat', await C.$eval('[data-focus=value]', (x) => x.value));
+  await C.keyboard.press('Enter');
+  await until(C, 'gefiltert wird nach dem Gewählten', ['Art: w7 ✕', true], () => [document.querySelector('[data-focus="chip:0"]')?.textContent, /^0 von /.test(document.querySelector('.table-view .card-tools [role=status]').textContent)]);
   ok(!errs.length, 'keine Fehler in den Browsern', errs.slice(0, 5));
   console.log(f ? `${f} FEHLER` : 'ALLE OK');
   await b.close();
